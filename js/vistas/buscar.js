@@ -65,7 +65,7 @@ export async function vista(root, r, ctx) {
     const titulo = est.q ? `“${esc(est.q)}”` : est.sub ? esc(est.sub) : cat ? esc(cat.nombre) : 'Todas las publicaciones';
     box.innerHTML = l.length
       ? `<p class="res-cab"><strong>${titulo}</strong> · ${l.length} ${l.length === 1 ? 'resultado' : 'resultados'}</p>${grilla(l)}`
-      : vacio('No encontramos publicaciones', est.q || est.categoria ? 'Probá con otras palabras o sacá algún filtro.' : 'Todavía no hay nada publicado.', '<a class="btn btn-sec" href="#publicar">Publicar algo</a>');
+      : vacio('No encontramos publicaciones', est.q || est.categoria ? 'Probá con otras palabras o sacá algún filtro.' : 'Todavía no hay nada publicado.', '<a class="btn btn-pri" href="#solicitar">Solicitar lo que necesito</a><a class="btn btn-sec" href="#publicar">Publicar algo</a>');
   }
   await resultados();
 }

@@ -6,6 +6,8 @@
 // Índices compuestos creados en la consola: publicaciones (disponibilidad, [tienda|localidad|categoria|provincia], creado desc).
 import { palabras, idNuevo, slug as aSlug } from '../lib/util.js';
 import { filtrar, ordenar } from './filtro.js';
+import { limiteCatalogo } from './limites.js';
+import { validarSolicitud, validarOferta, vigente, fecha, MAX_OFERTAS, MAX_OPORTUNIDADES } from './solicitudes.js';
 
 const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
 let A, F, auth0, db;
@@ -122,8 +124,9 @@ export const tiendaDeUsuario = seguro(async (uid) => {
   const s = await F.getDocs(F.query(F.collection(db, 'tiendas'), F.where('uid', '==', uid), F.limit(1)));
   return s.empty ? null : { slug: s.docs[0].id, ...s.docs[0].data() };
 });
-export const listarTiendas = seguro(async ({ localidad } = {}) => {
-  const s = await F.getDocs(F.query(F.collection(db, 'tiendas'), F.orderBy('actualizado', 'desc'), F.limit(200)));
+export const listarTiendas = seguro(async ({ localidad, limite } = {}) => {
+  const max = !localidad && Number.isInteger(limite) && limite > 0 ? Math.min(limite, 200) : 200;
+  const s = await F.getDocs(F.query(F.collection(db, 'tiendas'), F.orderBy('actualizado', 'desc'), F.limit(max)));
   const l = s.docs.map((d) => ({ slug: d.id, ...d.data() }));
   return localidad ? l.filter((t) => t.localidad === localidad) : l;
 });
@@ -165,8 +168,18 @@ export const listar = seguro(async (f = {}) => {
   const w = [F.where('disponibilidad', '==', 'disponible')];
   const campo = ['tienda', 'localidad', 'categoria', 'provincia'].find((k) => f[k]);
   if (campo) w.push(F.where(campo, '==', f[campo]));
-  w.push(F.orderBy('creado', 'desc'), F.limit(300));
-  const s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w));
+  // Destacados tienen índice propio; en instalaciones antiguas se conserva el comportamiento previo.
+  let s;
+  if (f.soloDestacadas && !campo && !f.q && !f.sub && !f.estado && (!f.orden || f.orden === 'recientes')) {
+    try {
+      s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w, F.where('destacada', '==', true),
+        F.orderBy('creado', 'desc'), F.limit(Math.min(f.limite || 30, 300))));
+    } catch (e) { if (e.code !== 'failed-precondition') throw e; console.warn('Falta índice para destacados; ver ROADMAP.md'); }
+  }
+  if (!s) {
+    w.push(F.orderBy('creado', 'desc'), F.limit(limiteCatalogo(f, campo)));
+    s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w));
+  }
   const l = ordenar(filtrar(s.docs.map((d) => ({ id: d.id, ...d.data() })), f), f.orden);
   return f.limite ? l.slice(0, f.limite) : l;
 });
@@ -197,9 +210,8 @@ export const borrarPublicacion = seguro(async (id) => { await F.deleteDoc(F.doc(
 // ---------- Consultas (toques en "Consultar por WhatsApp") ----------
 // Se guarda que alguien consultó (y su uid si está logueado), nunca su número ni el mensaje.
 export async function registrarConsulta(p) {
-  if (!p || !p.id || String(p.id).startsWith('g-') || !p.uid) return;
-  const d = { pub: p.id, vendedor: p.uid, titulo: String(p.titulo || '').slice(0, 80), at: F.serverTimestamp() };
-  if (actual) d.uid = actual.uid;
+  if (!actual || !p || !p.id || String(p.id).startsWith('g-') || !p.uid || p.uid === actual.uid) return;
+  const d = { pub: p.id, vendedor: p.uid, titulo: String(p.titulo || '').slice(0, 80), at: F.serverTimestamp(), uid: actual.uid };
   try { await F.addDoc(F.collection(db, 'consultas'), d); } catch (e) { console.warn('consulta', e); }
   if (actual) {
     try {
@@ -257,7 +269,7 @@ export const cupoFundadores = seguro(async () => {
   const s = await F.getDoc(F.doc(db, 'contadores', 'fundadores'));
   return s.exists() ? (s.data().n || 0) : 0;
 });
-export const reclamarFundador = seguro(async (cupo) => {
+export const reclamarFundador = seguro(async (cupo, pub = '') => {
   if (!actual) return null;
   const refC = F.doc(db, 'contadores', 'fundadores'); const refU = F.doc(db, 'fundadores', actual.uid);
   return F.runTransaction(db, async (tx) => {
@@ -266,8 +278,61 @@ export const reclamarFundador = seguro(async (cupo) => {
     const usados = c.exists() ? (c.data().n || 0) : 0;
     if (usados >= cupo) return null;
     const n = usados + 1;
-    tx.set(refU, { n, at: F.serverTimestamp() });
+    tx.set(refU, { n, at: F.serverTimestamp(), pub });
     tx.set(refC, { n });
     return n;
   });
+});
+
+// ---------- Solicitudes de compra (una activa por comprador; sin datos personales) ----------
+const cuentaRequerida = () => {
+  if (!actual || actual.incompleto) throw new Error('Completá tu cuenta para continuar.');
+  return actual.uid;
+};
+const solicitudRef = (uid) => F.doc(db, 'solicitudes', uid);
+const mapSolicitud = (doc) => doc.exists() ? { ...doc.data(), comprador: doc.id, creado: fecha(doc.data()) } : null;
+export const miSolicitud = seguro(async () => mapSolicitud(await F.getDoc(solicitudRef(cuentaRequerida()))));
+export const nuevaSolicitud = seguro(async (d) => {
+  const uid = cuentaRequerida(), datos = validarSolicitud(d), ref = solicitudRef(uid), version = idNuevo();
+  await F.runTransaction(db, async tx => {
+    const anterior = mapSolicitud(await tx.get(ref));
+    if (vigente(anterior)) throw new Error('Cerrá tu solicitud anterior antes de publicar otra.');
+    if (anterior && Date.now() - anterior.creado < 60000) throw new Error('Esperá un minuto entre solicitudes.');
+    tx.set(ref, { ...datos, version, estado: 'abierta', creado: F.serverTimestamp() });
+  });
+  return version;
+});
+export const cerrarSolicitud = seguro(async (version) => {
+  const ref = solicitudRef(cuentaRequerida());
+  await F.runTransaction(db, async tx => {
+    const s = await tx.get(ref);
+    if (!s.exists() || s.data().version !== version || s.data().estado !== 'abierta') throw new Error('La solicitud cambió. Actualizá la pantalla.');
+    tx.update(ref, { estado: 'cerrada' });
+  });
+});
+export const oportunidades = seguro(async (canal) => {
+  const uid = cuentaRequerida();
+  const q = F.query(F.collection(db, 'solicitudes'), F.where('canal', '==', canal),
+    F.where('estado', '==', 'abierta'), F.orderBy('creado', 'desc'), F.limit(MAX_OPORTUNIDADES));
+  const r = await F.getDocs(q);
+  return r.docs.map(mapSolicitud).filter(s => s.comprador !== uid && vigente(s));
+});
+export const enviarOferta = seguro(async (comprador, version, d) => {
+  const uid = cuentaRequerida();
+  if (comprador === uid) throw new Error('No podés responder a tu propia solicitud.');
+  const ref = solicitudRef(comprador), ofertaRef = F.doc(ref, 'ofertas', uid);
+  await F.runTransaction(db, async tx => {
+    const sol = mapSolicitud(await tx.get(ref));
+    const pDoc = await tx.get(F.doc(db, 'publicaciones', d.producto));
+    const p = pDoc.exists() ? { ...pDoc.data(), id: pDoc.id } : null;
+    if (!sol || sol.version !== version || !p || p.uid !== uid) throw new Error('La solicitud o tu producto ya no están disponibles.');
+    const datos = validarOferta(d, sol, p);
+    tx.set(ofertaRef, { ...datos, creado: F.serverTimestamp() });
+  });
+});
+export const misOfertasRecibidas = seguro(async (version) => {
+  const ref = solicitudRef(cuentaRequerida());
+  const q = F.query(F.collection(ref, 'ofertas'), F.where('version', '==', version), F.limit(MAX_OFERTAS));
+  const r = await F.getDocs(q);
+  return r.docs.map(x => ({ ...x.data(), vendedor: x.id, creado: fecha(x.data()) })).sort((a,b) => a.precio-b.precio);
 });

@@ -6,9 +6,9 @@ service cloud.firestore {
     function esDueno(uid) { return logueado() && request.auth.uid == uid; }
     function texto(v, max) { return v is string && v.size() <= max; }
 
-    // Perfil público de cada usuario (nombre, tipo, WhatsApp y zona se muestran en sus publicaciones).
+    // Perfil privado: los datos comerciales siguen en tiendas/publicaciones.
     match /usuarios/{uid} {
-      allow read: if true;
+      allow read: if esDueno(uid);
       allow create, update: if esDueno(uid)
         && texto(request.resource.data.nombre, 60)
         && request.resource.data.tipo in ['particular', 'comercio'];
@@ -51,7 +51,9 @@ service cloud.firestore {
         && request.resource.data.destacada == resource.data.destacada
         && texto(request.resource.data.titulo, 80)
         && request.resource.data.precio is number && request.resource.data.precio > 0
-        && request.resource.data.disponibilidad in ['disponible', 'pausada', 'vendida'];
+        && request.resource.data.disponibilidad in ['disponible', 'pausada', 'vendida']
+        && request.resource.data.estado in ['nuevo', 'usado']
+        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6;
       allow delete: if logueado() && resource.data.uid == request.auth.uid;
     }
 
@@ -60,7 +62,13 @@ service cloud.firestore {
     match /fundadores/{uid} {
       allow read: if true;
       allow create: if esDueno(uid)
-        && request.resource.data.keys().hasOnly(['n', 'at'])
+        && request.resource.data.keys().hasOnly(['n', 'at', 'pub'])
+        && request.resource.data.keys().hasAll(['n', 'at', 'pub'])
+        && texto(request.resource.data.pub, 100)
+        && (get(/databases/$(database)/documents/usuarios/$(uid)).data.tipo == 'comercio'
+            || (request.resource.data.pub != ''
+                && get(/databases/$(database)/documents/publicaciones/$(request.resource.data.pub)).data.uid == uid
+                && get(/databases/$(database)/documents/publicaciones/$(request.resource.data.pub)).data.disponibilidad == 'disponible'))
         && request.resource.data.n is int
         && request.resource.data.n >= 1 && request.resource.data.n <= 100
         && request.resource.data.at == request.time
@@ -83,20 +91,80 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Consultas: cada vez que alguien toca "Consultar por WhatsApp" queda un registro (sin datos del comprador
+    // Consultas autenticadas: cada vez que alguien toca "Consultar por WhatsApp" queda un registro (sin datos del comprador
     // salvo su uid si está logueado). Solo el vendedor de esa publicación las ve; sirven para el aviso
     // "¿Ya lo vendiste?". Nadie las puede editar.
     match /consultas/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['pub', 'vendedor', 'titulo', 'at', 'uid'])
+      allow create: if logueado() && request.resource.data.keys().hasOnly(['pub', 'vendedor', 'titulo', 'at', 'uid'])
         && request.resource.data.pub is string
         && exists(/databases/$(database)/documents/publicaciones/$(request.resource.data.pub))
         && get(/databases/$(database)/documents/publicaciones/$(request.resource.data.pub)).data.uid == request.resource.data.vendedor
         && texto(request.resource.data.titulo, 80)
         && request.resource.data.at == request.time
-        && (!('uid' in request.resource.data) || esDueno(request.resource.data.uid));
+        && esDueno(request.resource.data.uid)
+        && request.resource.data.vendedor != request.auth.uid;
       allow read: if logueado() && resource.data.vendedor == request.auth.uid;
       allow delete: if logueado() && resource.data.vendedor == request.auth.uid;
       allow update: if false;
+    }
+
+    // MVP: una solicitud por comprador, renovable después de cerrar o vencer.
+    // La solicitud no contiene nombre, teléfono ni dirección del comprador.
+    function perfilCompleto() {
+      return logueado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+    function vigente(s) {
+      return s.estado == 'abierta' && s.creado is timestamp
+        && request.time < s.creado + (s.paraHoy ? duration.value(1, 'd') : duration.value(7, 'd'));
+    }
+    function categoriaValida(c) {
+      return c in ['ropa', 'tecnologia', 'hogar', 'herramientas', 'vehiculos', 'belleza', 'bebes',
+                   'deportes', 'almacen', 'mascotas', 'servicios', 'otros'];
+    }
+    function solicitudValida(s) {
+      return s.keys().hasOnly(['titulo','detalle','provincia','localidad','categoria','talle','presupuesto','paraHoy','canal','version','estado','creado'])
+        && s.keys().hasAll(['titulo','detalle','provincia','localidad','categoria','talle','presupuesto','paraHoy','canal','version','estado','creado'])
+        && texto(s.titulo, 100) && s.titulo.size() >= 3
+        && texto(s.detalle, 400) && texto(s.provincia, 40) && s.provincia.size() > 0
+        && texto(s.localidad, 60) && s.localidad.size() > 0 && categoriaValida(s.categoria)
+        && texto(s.talle, 20) && s.presupuesto is int && s.presupuesto >= 0 && s.presupuesto <= 1000000000
+        && s.paraHoy is bool && texto(s.canal, 150) && s.canal.size() > 0
+        && s.version is string && s.version.matches('^[a-z0-9]{12}$')
+        && s.estado == 'abierta' && s.creado == request.time;
+    }
+    match /solicitudes/{comprador} {
+      allow get: if esDueno(comprador) || (perfilCompleto() && resource.data.estado == 'abierta');
+      allow list: if perfilCompleto() && request.query.limit <= 20 && resource.data.estado == 'abierta';
+      allow create: if esDueno(comprador) && perfilCompleto() && solicitudValida(request.resource.data);
+      allow update: if esDueno(comprador) && (
+        (resource.data.estado == 'abierta' && request.resource.data.estado == 'cerrada'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']))
+        || (perfilCompleto() && !vigente(resource.data) && solicitudValida(request.resource.data)
+          && request.resource.data.version != resource.data.version
+          && request.time >= resource.data.creado + duration.value(1, 'm')));
+      allow delete: if false;
+
+      match /ofertas/{vendedor} {
+        function sol() { return get(/databases/$(database)/documents/solicitudes/$(comprador)).data; }
+        function producto() { return get(/databases/$(database)/documents/publicaciones/$(request.resource.data.producto)).data; }
+        function ofertaValida() {
+          let o = request.resource.data;
+          return esDueno(vendedor) && perfilCompleto() && vendedor != comprador
+            && o.keys().hasOnly(['version','producto','precio','mensaje','creado'])
+            && o.keys().hasAll(['version','producto','precio','mensaje','creado'])
+            && o.producto is string && o.producto.matches('^[a-zA-Z0-9_-]{1,100}$')
+            && o.precio is int && o.precio > 0 && o.precio <= 1000000000
+            && texto(o.mensaje, 300) && o.creado == request.time
+            && vigente(sol()) && o.version == sol().version
+            && (sol().presupuesto == 0 || o.precio <= sol().presupuesto)
+            && producto().uid == vendedor && producto().disponibilidad == 'disponible'
+            && producto().categoria == sol().categoria && producto().provincia == sol().provincia;
+        }
+        allow get: if esDueno(comprador) || esDueno(vendedor);
+        allow list: if esDueno(comprador) && request.query.limit <= 30;
+        allow create, update: if ofertaValida();
+        allow delete: if false;
+      }
     }
   }
 }

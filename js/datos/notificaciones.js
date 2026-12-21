@@ -5,6 +5,7 @@
 // - Tiendas: publicaciones nuevas de tiendas (últimos 14 días).
 import { anuncios } from '../config.js';
 import { fmtPrecio } from '../lib/util.js';
+import { canalesDeProductos, compatible, vigente } from './solicitudes.js';
 
 const VISTO = 'feria.notif.visto';
 const DIA = 86400000;
@@ -25,6 +26,18 @@ export async function armar(ctx) {
 
   if (u) tareas.push((async () => {
     const [rec, mias] = await Promise.all([d.consultasRecibidas().catch(() => ({})), d.listar({ uid: u.uid, incluirOcultas: true })]);
+    // Solo hasta dos rubros/zonas en la campanita; Oportunidades permite explorar todos.
+    // No se envía una notificación push ni se escriben documentos por cada vendedor.
+    if (u && !u.incompleto && d.oportunidades) {
+      const grupos = canalesDeProductos(mias, 2);
+      const resultados = await Promise.allSettled(grupos.map(async g => {
+        const ss = await d.oportunidades(g.canal);
+        return ss.filter(s => g.productos.some(p => compatible(p,s,{precio:false})));
+      }));
+      for (const v of resultados) if(v.status === 'fulfilled') for(const s of v.value) {
+        r.ventas.push({id:'sol-'+s.version, at:s.creado, link:'#oportunidades', titulo:'Nueva oportunidad de venta', texto:s.titulo+' · '+s.localidad, ilus:'chat'});
+      }
+    }
     for (const p of mias) {
       const c = rec[p.id]; if (!c || p.disponibilidad !== 'disponible') continue;
       const nuevas = c.fechas.filter((x) => x > (p.revisado || 0));
@@ -35,6 +48,15 @@ export async function armar(ctx) {
     }
   })());
 
+  if (u && !u.incompleto && d.miSolicitud) tareas.push((async () => {
+    const s = await d.miSolicitud();
+    if (!vigente(s)) return;
+    const ofertas = await d.misOfertasRecibidas(s.version);
+    for (const o of ofertas) r.compras.push({
+      id:'of-'+s.version+'-'+o.vendedor, at:o.creado, link:'#solicitar', titulo:'Recibiste una oferta',
+      texto:s.titulo+' · '+fmtPrecio(o.precio), ilus:'chat'
+    });
+  })());
   tareas.push((async () => {
     const [favs, cons] = await Promise.all([d.favoritos().catch(() => []), d.consultados().catch(() => [])]);
     const vistos = new Set();

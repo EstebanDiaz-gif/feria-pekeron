@@ -24,8 +24,10 @@ export async function vista(root, _r, ctx) {
     <a href="#vistos"><span class="acc-ico">${ico('ojo')}${badge(vistos.length)}</span>Vistos</a>
   </nav>
 
+  <div class="menu-lista menu-solo"><a href="#solicitar">${ico('chat')}<span><strong>Lo que necesito</strong><small>Solicitudes de compra y ofertas recibidas</small></span>${ico('derecha', 'chev')}</a></div>
   <h2 class="grupo-tit">Ventas</h2>
   ${u ? `<div class="menu-lista">
+      <a href="#oportunidades">${ico('campana')}<span><strong>Oportunidades de venta</strong><small>Compradores buscando tus productos</small></span>${ico('derecha', 'chev')}</a>
       <a href="#panel">${ico('panel')}<span><strong>Panel de vendedor</strong><small>Resumen, consultas y "¿ya lo vendiste?"</small></span>${ico('derecha', 'chev')}</a>
       <a href="#mis-productos">${ico('caja')}<span><strong>Mis publicaciones</strong><small>Editar, pausar o marcar vendido</small></span>${ico('derecha', 'chev')}</a>
       <a href="#publicar">${ico('mas')}<span><strong>Vender algo</strong><small>Publicar es gratis y sin comisiones</small></span>${ico('derecha', 'chev')}</a>

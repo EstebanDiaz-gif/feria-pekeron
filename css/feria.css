@@ -873,3 +873,20 @@ body.vista-limpia #app { padding: 0; max-width: none; }
 .rp-desc { color: #44507A; font-size: 14px; }
 .paso[hidden], .btn[hidden] { display: none !important; }
 .menu-panel .mp-ico { flex: 0 0 38px !important; width: 38px; max-width: 38px; }
+.ronda-solicitar { display:flex; align-items:center; gap:12px; margin:12px 0 16px; padding:16px; border-radius:16px; background:#eaf0ff; color:#183b91; border:1px solid #d8e3ff; text-decoration:none; }
+.ronda-solicitar strong,.ronda-solicitar small { display:block; }
+.ronda-solicitar strong { font-size:1rem; margin-bottom:3px; }
+.ronda-solicitar small { font-size:.83rem; line-height:1.4; color:#334b7e; }
+.ronda-cta-icon { display:grid; place-items:center; background:white; border-radius:12px; width:44px; height:44px; flex:none; }
+.ronda-solicitar > .ico { margin-left:auto; flex:none; }
+.ronda-solicitudes { max-width:780px; margin:0 auto; }
+.ronda-solicitudes .ronda-card { border:1px solid #dce3ef; border-radius:16px; padding:16px; margin:12px 0; background:var(--blanco,#fff); }
+.ronda-solicitudes .ronda-card h2,.ronda-solicitudes .ronda-card h3 { margin:0 0 8px; line-height:1.35; overflow-wrap:anywhere; }
+.ronda-solicitudes .ronda-card p { margin:6px 0; overflow-wrap:anywhere; }
+.ronda-solicitudes .ronda-actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:12px; }
+.ronda-solicitudes .ronda-actions > * { flex:1; }
+.ronda-solicitudes .ronda-pill { display:inline-block; padding:5px 9px; border-radius:999px; font-size:.75rem; font-weight:700; color:#183b91; background:#eaf0ff; }
+.ronda-solicitudes .ronda-empty { padding:18px; border:1px dashed #a9b8cc; border-radius:14px; margin:12px 0; }
+.ronda-solicitudes .ronda-split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.ronda-solicitudes .ronda-split .campo { min-width:0; }
+@media(max-width:380px) { .ronda-solicitudes .ronda-split { grid-template-columns:1fr; } }

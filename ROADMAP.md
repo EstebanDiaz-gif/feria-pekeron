@@ -1,0 +1,43 @@
+# Ronda — etapa 1 (sobre Feria Pekeron)
+Fecha: 21/12/2026. Nombre provisional. Base de código: main, commit 45b1f3f1cba79b8d4089f119065045f96302124b.
+
+## Decisiones de producto
+- Conservar catálogo, cuentas, PWA, publicación gratuita, WhatsApp, tiendas, fundadores y puente de solo lectura con Pekeron Gestión.
+- No activar Blaze, no habilitar facturación, no crear una base de datos nueva; desarrollar sobre el proyecto Feria existente. No tocar controlcompraventa.
+- Sin checkout, cobros, riders ni seguimiento GPS por ahora. El comprador y el vendedor coordinan el pago y la entrega.
+- Mantener la identidad actual mientras validamos el nombre y la marca. El nuevo flujo es independiente de la futura estética.
+- No introducir frameworks ni dependencias de pago.
+
+## Primera etapa — implementada en la copia de desarrollo; pendiente de revisión y despliegue
+- Limitar consultas en Firestore cuando el límite no cambia el orden o filtros del cliente. Búsqueda de texto y precio conservan la ventana original de 300 resultados; los fundadores mantienen su sección original. Destacados optimizados con índice propio (fallback antiguo ante falta de índice).
+- Perfiles de usuario solo legibles por el dueño; información comercial elegida para tiendas/publicaciones sigue pública. Consultas WhatsApp autenticadas, no autoconsultas. No es una defensa completa frente a spam autenticado; incorporar App Check y controles antes de publicidad masiva.
+- Insignia fundador para cuentas comercio o particulares con una publicación disponible propia; conservar los números adjudicados anteriormente.
+- Medir base64 real de las fotos para reducir fallos por tamaño máximo de Firestore; las publicaciones existentes de mayor tamaño conservan el límite anterior al editar sin aumentar el peso. Aún faltan miniaturas externas, paginación y optimización de lecturas públicas en Gestión.
+- Solicitudes de compra: una activa por comprador (24 horas si es urgente, 7 días si no); zona, categoría, producto, talle opcional, presupuesto y detalles. Vencimiento lógico; no se usa TTL de pago ni se borra automáticamente el historial.
+- Coincidencias iniciales por texto, zona, categoría, talle, disponibilidad y presupuesto; sugerencias de los dos catálogos, no confirmación de stock.
+- Vendedores independientes con publicaciones activas pueden responder con su producto propio y un precio alternativo dentro del presupuesto. Una oferta por vendedor y versión de solicitud, actualizable. El comprador consulta ofertas y contacta por WhatsApp o por el detalle del producto.
+- Campanita interna: oportunidades compatibles de hasta dos canales del vendedor cuando la app consulta notificaciones; la sección Oportunidades permite elegir todos sus canales. Se consultan hasta 20 solicitudes recientes por canal y hasta 30 ofertas por solicitud. Es un límite de piloto, no push en tiempo real.
+- Local IndexedDB actualizado sin borrar tablas previas. Las pruebas local en memoria cubren las operaciones fundamentales.
+
+## Verificación y condiciones para publicar
+1. Mantener main intacta; aplicar los cambios en una rama de prueba desde el commit indicado. Ejecutar npm test y revisar todos los cambios. Probar en local con python3 -m http.server 8080; el dominio localhost usa IndexedDB, no Firestore real. El preview de un dominio no incluido en config.js también usa el modo local.
+2. Las pruebas de JavaScript NO compilan las reglas de Firestore. Antes del lanzamiento comprobar reglas en el emulador o proyecto de pruebas controlado. Verificar: perfil ajeno denegado, consulta anónima denegada, asignación fundador de un comprador denegada, solicitud ajena no editable, solicitud cerrada/vencida no admite oferta, oferta de producto ajeno denegada, lectura de ofertas de otro comprador denegada, lista de oportunidades limitada. Probar además cuenta con correo, Google si habilitado, publicación/editado, favoritos, integración y service worker.
+3. Crear índices compuestos en Firebase Console > Firestore Database > Índices > Compuestos, **solo en proyecto feria-pekeron**, sin eliminar otros:
+   - Colección publicaciones: disponibilidad ascendente, destacada ascendente, creado descendente. Ámbito colección.
+   - Colección solicitudes: canal ascendente, estado ascendente, creado descendente. Ámbito colección.
+   El enlace de creación de índice ofrecido por Firestore al ejecutar una consulta es la referencia definitiva si el orden difiere. Esperar hasta que ambos estén habilitados. El destacado usa fallback mientras falte su índice; las oportunidades requieren su índice.
+4. Guardar una copia de las reglas actuales. Revisar y publicar firestore.rules únicamente en el entorno de prueba primero. En producción coordinar frontend y reglas (la antigua app no envía el nuevo campo pub del fundador). No tocar reglas del proyecto controlcompraventa. No publicar reglas a ciegas: verificar mediante pruebas de dos cuentas reales de test.
+5. Revisar en móvil: abrir #solicitar como comprador; registrar solicitud de zapatillas blancas talle 39; como otro vendedor, crear producto con talla y zona; abrir #oportunidades, responder; volver al comprador, verificar oferta y enlace WhatsApp; cerrar solicitud; comprobar que no admite nuevas ofertas. Comprobar modo offline, errores de red, cambio de cuenta y caché v14.
+6. Revisar los documentos de privacidad/condiciones y la exposición del contacto comercial antes de publicidad. El campo libre no debe contener datos personales. Ninguna alerta de spam o moderación sustituye la supervisión de contenido.
+7. Solo después de validar todo: abrir PR, revisar, mergear y desplegar con la configuración actual. No activar facturación ni configurar secretos sin autorización.
+
+## Pendientes prioritarios
+- Auditar del lado Pekeron Gestión las reglas del catálogo y stock públicos, alta/baja de tiendas y caché. Los comercios importados aparecen como resultados automáticos, pero sus UID sintéticos no son cuentas Firebase de Feria: aún no pueden recibir solicitudes dirigidas ni responder directamente. Diseñar vinculación verificable desde Gestión, sin doble carga de catálogo ni exposición de datos internos.
+- Optimizar las consultas de fundadores y notificaciones, separar miniaturas, paginar catálogo, controlar cuota, deduplicar consultas y proteger contra abuso. La ventana de búsqueda de 300 resultados no es una búsqueda global exhaustiva. Los perfiles ya registrados y las reglas actuales de producción deben probarse antes de migrar.
+- Definir marca y dominio; conservar URLs y claves locales o planificar redirección. Crear landing y QR diferenciados para vendedores, compradores y campaña, métricas sin datos personales.
+- Piloto de captación de comercios y compradores; medir consultas, ofertas, contactos, ventas declaradas y recurrencia.
+- Ronda Clips: diseño vertical, videos moderados, almacenamiento y distribución separados. No almacenar videos en Firestore ni activar Blaze para resolverlo hasta contar con presupuesto.
+- Solo después de validar demanda: destacados pagos, planes, cobro, logística y riders.
+
+## Costos
+No se incorporaron dependencias de pago ni se habilitó Blaze. El código usa autenticación y Firestore existentes; el modo local no necesita credenciales. Los límites del plan gratuito siguen aplicando, incluidos índices, lecturas y transferencia. No garantizar costo cero a medida que crezca el uso.

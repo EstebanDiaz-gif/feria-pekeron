@@ -14,7 +14,7 @@ const TABS = [
 const VACIOS = {
   destacadas: ['No hay novedades', 'Acá te avisamos lanzamientos y novedades de la Feria y de Pekerón.'],
   compras: ['Nada por ahora', 'Guardá favoritos con el corazón y te avisamos si bajan de precio o se venden.'],
-  ventas: ['Sin consultas nuevas', 'Cuando alguien te escriba por WhatsApp desde tus publicaciones, te avisamos acá.'],
+  ventas: ['Sin consultas nuevas', 'Las consultas de WhatsApp y solicitudes compatibles aparecen acá.'],
   tiendas: ['Sin novedades de tiendas', 'Cuando las tiendas publiquen productos nuevos, aparecen acá.'],
 };
 let tab = 'destacadas';

@@ -55,6 +55,7 @@ export async function vista(root, r, ctx) {
   <a class="btn btn-amarillo ancho btn-grande" href="#publicar">${ico('mas')} Crear publicación</a>
 
   <div class="menu-lista menu-panel">
+    <a href="#oportunidades"><span class="mp-ico">${ico('campana')}</span><span><strong>Oportunidades de venta</strong><small>Respondé a compradores de tu zona</small></span>${ico('derecha', 'chev')}</a>
     <a href="#mis-productos" data-f="disponible"><span class="mp-ico">${ico('caja')}</span><span><strong>Mis productos</strong><small>Ver, editar y gestionar</small></span>${ico('derecha', 'chev')}</a>
     <a href="#mi-tienda"><span class="mp-ico">${ico('tienda')}</span><span><strong>Mi tienda</strong><small>${t ? esc(t.nombre) + ' · personalizá tu tienda' : 'Todavía no la creaste'}</small></span>${ico('derecha', 'chev')}</a>
     ${t ? `<a href="#tienda-${esc(t.slug)}"><span class="mp-ico">${ico('compartir')}</span><span><strong>Ver mi tienda como cliente</strong><small>Lo que ven los compradores</small></span>${ico('derecha', 'chev')}</a>` : ''}

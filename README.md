@@ -100,3 +100,7 @@ botón al catálogo para hacer el pedido. Se actualizan solas: lo que cambiás e
 - Búsqueda de texto más potente (Algolia/Typesense) cuando haya volumen.
 - Favoritos, preguntas, reseñas y verificación de teléfono.
 - Términos y condiciones y política de privacidad propios de la Feria.
+
+## Desarrollo de la evolución del marketplace
+
+Ver [ROADMAP.md](ROADMAP.md) para el alcance del MVP de solicitudes, seguridad, optimizaciones, pruebas, índices y condiciones previas al despliegue. La marca actual se mantiene hasta decidir el cambio.

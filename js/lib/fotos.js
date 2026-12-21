@@ -25,3 +25,6 @@ export function comprimir(file, lado = CFG.lado, calidad = CFG.calidad) {
 }
 
 export const pesoKB = (dataUrl) => Math.round((dataUrl.length * 3) / 4 / 1024);
+
+// Firestore almacena la cadena base64, no los bytes JPEG decodificados.
+export const pesoGuardadoKB = (dataUrl) => Math.ceil(new TextEncoder().encode(dataUrl).length / 1024);

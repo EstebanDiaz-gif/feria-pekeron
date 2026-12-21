@@ -23,7 +23,7 @@ export async function vista(root, _r, ctx) {
     d.listar({ soloDestacadas: true, limite: 8 }),
     zona.localidad ? d.listar({ localidad: zona.localidad, limite: 8 }) : zona.provincia ? d.listar({ provincia: zona.provincia, limite: 8 }) : Promise.resolve([]),
     d.listar({ limite: 12 }),
-    d.listarTiendas(),
+    d.listarTiendas({ limite: 12 }),
   ]);
   // Productos de Vendedores Fundadores (sección destacada).
   const deFundadores = Fund.uids().size
@@ -31,6 +31,9 @@ export async function vista(root, _r, ctx) {
   const lugar = zona.localidad || zona.provincia;
 
   root.innerHTML = `
+  <a class="ronda-solicitar" href="#solicitar">
+    <span class="ronda-cta-icon">${ico('chat')}</span><span><strong>¿No encontrás lo que buscás?</strong><small>Contanos qué necesitás y recibí ofertas de vendedores de tu zona.</small></span>${ico('derecha')}
+  </a>
   <section class="carrusel" aria-roledescription="carrusel" aria-label="Novedades">
     <div class="carrusel-pista" data-pista>
       ${banners.map((b, i) => {

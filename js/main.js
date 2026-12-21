@@ -14,6 +14,8 @@ import { enPantalla } from './vistas/componentes.js';
 
 const RUTAS = {
   inicio: () => import('./vistas/inicio.js'),
+  solicitar: () => import('./vistas/solicitudes.js'),
+  oportunidades: () => import('./vistas/solicitudes.js'),
   notificaciones: () => import('./vistas/notificaciones.js'),
   categorias: () => import('./vistas/categorias.js'),
   buscar: () => import('./vistas/buscar.js'),
@@ -39,7 +41,7 @@ const RUTAS = {
   perfil: () => import('./vistas/perfil.js'),
 };
 const CON_PARAM = ['producto', 'tienda', 'editar', 'categoria'];
-const PRIVADAS = ['panel', 'mis-productos', 'publicar', 'editar', 'mi-tienda', 'perfil'];
+const PRIVADAS = ['panel', 'mis-productos', 'publicar', 'editar', 'mi-tienda', 'perfil', 'solicitar', 'oportunidades'];
 
 function leerRuta() {
   const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'inicio';
@@ -90,7 +92,7 @@ function pintarCabecera() {
       <a class="marca" href="#inicio" aria-label="Feria Pekerón, inicio"><img src="icons/icon-192.png" alt="" width="38" height="38"></a>
       <a class="marca-nombre" href="#inicio" aria-hidden="true" tabindex="-1"><span>Feria</span> <b>Pekerón</b></a>
       <nav class="top-links" aria-label="Secciones">
-        <a href="#categorias">Categorías</a><a href="#tiendas">Tiendas</a><a href="#publicar">Vender</a><a href="#cuenta">Mi cuenta</a>
+        <a href="#categorias">Categorías</a><a href="#solicitar">Solicitar</a><a href="#tiendas">Tiendas</a><a href="#publicar">Vender</a><a href="#cuenta">Mi cuenta</a>
       </nav>
       <a class="btn-ico campana" href="#notificaciones" aria-label="Notificaciones">${ico('campana')}<span class="campana-num" data-campana hidden></span></a>
     </div>
@@ -139,7 +141,7 @@ function pintarTabbar(activa) {
     ['tiendas', 'Tiendas', 'tienda'], ['cuenta', 'Mi cuenta', 'usuario'],
   ];
   const grupo = { categoria: 'categorias', buscar: 'categorias', tienda: 'tiendas' };
-  const cuenta = ['panel', 'mis-productos', 'editar', 'mi-tienda', 'perfil', 'ingresar', 'registrarse', 'entrar', 'registro-particular', 'registro-comercio', 'consultados', 'favoritos', 'vistos'];
+  const cuenta = ['panel', 'mis-productos', 'editar', 'mi-tienda', 'perfil', 'ingresar', 'registrarse', 'entrar', 'registro-particular', 'registro-comercio', 'consultados', 'favoritos', 'vistos', 'solicitar', 'oportunidades'];
   const a = cuenta.includes(activa) ? 'cuenta' : grupo[activa] || activa;
   $('#tabbar').innerHTML = it.map(([h, t, i]) => {
     const on = a === h;
@@ -221,7 +223,7 @@ async function arrancar() {
     else setTimeout(() => { if (!document.body.classList.contains('app-instalada')) abrirInstalar(); }, 1500);
   } else setTimeout(() => mostrarAnuncio(ctx), 900);
   setTimeout(() => ctx.contarNotificaciones(), 2500);
-  setInterval(() => { if (!document.hidden) ctx.contarNotificaciones(); }, 5 * 60000);
+  setInterval(() => { if (!document.hidden && ctx.usuario) ctx.contarNotificaciones(); }, 10 * 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* vista previa o navegador sin soporte */ });
   }

@@ -31,13 +31,13 @@ export function insignia(uid, { chica = false } = {}) {
 }
 
 // Al registrarse o ingresar: si todavía hay lugar, se le asigna su número. Se celebra una sola vez.
-export async function reclamar(ctx) {
+export async function reclamar(ctx, pub = '') {
   const u = ctx.d.auth.actual();
-  if (!u) return 0;
+  if (!u || u.incompleto || (!numero(u.uid) && u.tipo !== 'comercio' && !pub)) return 0;
   let n = numero(u.uid);
   if (!n) {
     if (cargado && quedan() <= 0) return 0;
-    try { n = (await ctx.d.reclamarFundador(CFG.cupo)) || 0; } catch (e) { console.warn('reclamar fundador', e); return 0; }
+    try { n = (await ctx.d.reclamarFundador(CFG.cupo, pub)) || 0; } catch (e) { console.warn('reclamar fundador', e); return 0; }
     if (n) { mapa.set(u.uid, n); usados = Math.max(usados, n); }
   }
   if (n && !visto(u.uid)) { marcarVisto(u.uid); celebrar(n); }

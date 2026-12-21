@@ -4,6 +4,7 @@
 // hasta que se conecte Firebase (ver datos/firebase.js y README.md).
 import { palabras, coincide, idNuevo, slug as aSlug } from '../lib/util.js';
 import * as L from './guardado-local.js';
+import { validarSolicitud, validarOferta, vigente, MAX_OFERTAS, MAX_OPORTUNIDADES } from './solicitudes.js';
 
 const DB = 'feria-pekeron-local';
 const SESION = 'feria.sesion';
@@ -13,10 +14,10 @@ function abrir() {
   if (dbp) return dbp;
   dbp = new Promise((ok, mal) => {
     let r;
-    try { r = indexedDB.open(DB, 2); } catch (e) { mal(e); return; }
+    try { r = indexedDB.open(DB, 3); } catch (e) { mal(e); return; }
     r.onupgradeneeded = () => {
       const d = r.result;
-      for (const [n, k] of [['perfiles', 'uid'], ['tiendas', 'slug'], ['publicaciones', 'id'], ['consultas', 'id']]) {
+      for (const [n, k] of [['perfiles', 'uid'], ['tiendas', 'slug'], ['publicaciones', 'id'], ['consultas', 'id'], ['solicitudes', 'comprador'], ['ofertas', 'id']]) {
         if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k });
       }
     };
@@ -29,8 +30,8 @@ function abrir() {
 // Si el navegador no deja usar IndexedDB (algunas vistas previas o modo incógnito), se guarda en memoria
 // hasta recargar la página. `memoria` avisa a la interfaz para mostrarlo.
 export let memoria = false;
-const MEM = { perfiles: new Map(), tiendas: new Map(), publicaciones: new Map(), consultas: new Map() };
-const CLAVE = { perfiles: 'uid', tiendas: 'slug', publicaciones: 'id', consultas: 'id' };
+const MEM = { perfiles: new Map(), tiendas: new Map(), publicaciones: new Map(), consultas: new Map(), solicitudes: new Map(), ofertas: new Map() };
+const CLAVE = { perfiles: 'uid', tiendas: 'slug', publicaciones: 'id', consultas: 'id', solicitudes: 'comprador', ofertas: 'id' };
 function opMem(store, fn) {
   const m = MEM[store];
   const o = {
@@ -194,7 +195,7 @@ export async function borrarPublicacion(id) {
 
 // ---------- Consultas y comprador (modo prueba: todo en este navegador) ----------
 export async function registrarConsulta(p) {
-  if (!p || !p.id || String(p.id).startsWith('g-') || !p.uid) return;
+  if (!actual || !p || !p.id || String(p.id).startsWith('g-') || !p.uid || p.uid === actual.uid) return;
   await put('consultas', { id: idNuevo(), pub: p.id, vendedor: p.uid, titulo: p.titulo || '', at: Date.now(), uid: actual ? actual.uid : '' });
   if (actual) L.poner('consultados.' + actual.uid, p);
 }
@@ -224,8 +225,9 @@ const FUND = 'feria.fundadores';
 const leerFund = () => { try { return JSON.parse(localStorage.getItem(FUND) || '{}'); } catch { return {}; } };
 export async function fundadores() { return new Map(Object.entries(leerFund())); }
 export async function cupoFundadores() { return Object.keys(leerFund()).length; }
-export async function reclamarFundador(cupo) {
+export async function reclamarFundador(cupo, pub = '') {
   if (!actual) return null;
+  if (actual.tipo !== 'comercio') { const p = pub ? await get('publicaciones', pub) : null; if (!p || p.uid !== actual.uid || p.disponibilidad !== 'disponible') return null; }
   const f = leerFund();
   if (f[actual.uid]) return f[actual.uid];
   const n = Object.keys(f).length + 1;
@@ -233,4 +235,36 @@ export async function reclamarFundador(cupo) {
   f[actual.uid] = n;
   try { localStorage.setItem(FUND, JSON.stringify(f)); } catch { /* sin almacenamiento */ }
   return n;
+}
+
+// ---------- Solicitudes en la prueba local (mismo contrato que Firestore) ----------
+function cuentaRequerida() { if (!actual) throw new Error('Ingresá primero.'); return actual.uid; }
+export const miSolicitud = () => get('solicitudes', cuentaRequerida()).then(x => x || null);
+export async function nuevaSolicitud(d) {
+  const comprador = cuentaRequerida(), anterior = await miSolicitud();
+  if (vigente(anterior)) throw new Error('Cerrá tu solicitud anterior antes de publicar otra.');
+  if (anterior && Date.now() - anterior.creado < 60000) throw new Error('Esperá un minuto entre solicitudes.');
+  const version = idNuevo();
+  await put('solicitudes', { ...validarSolicitud(d), comprador, version, estado: 'abierta', creado: Date.now() });
+  return version;
+}
+export async function cerrarSolicitud(version) {
+  const s = await miSolicitud();
+  if (!s || s.version !== version || s.estado !== 'abierta') throw new Error('La solicitud cambió. Actualizá la pantalla.');
+  await put('solicitudes', { ...s, estado: 'cerrada' });
+}
+export async function oportunidades(canal) {
+  const uid = cuentaRequerida();
+  return (await todos('solicitudes')).filter(s => s.comprador !== uid && s.canal === canal && vigente(s)).sort((a,b) => b.creado-a.creado).slice(0, MAX_OPORTUNIDADES);
+}
+export async function enviarOferta(comprador, version, d) {
+  const vendedor = cuentaRequerida();
+  if (comprador === vendedor) throw new Error('No podés responder a tu propia solicitud.');
+  const s = await get('solicitudes', comprador), p = await get('publicaciones', d.producto);
+  if (!s || s.version !== version || !p || p.uid !== vendedor) throw new Error('La solicitud o tu producto ya no están disponibles.');
+  await put('ofertas', { ...validarOferta(d, s, p), id: comprador + ':' + version + ':' + vendedor, comprador, vendedor, creado: Date.now() });
+}
+export async function misOfertasRecibidas(version) {
+  const comprador = cuentaRequerida();
+  return (await todos('ofertas')).filter(o => o.comprador === comprador && o.version === version).sort((a,b) => a.precio-b.precio).slice(0, MAX_OFERTAS);
 }

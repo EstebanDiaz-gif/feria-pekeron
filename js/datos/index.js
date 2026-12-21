@@ -61,7 +61,8 @@ function conExtras(base) {
     async listarTiendas(f = {}) {
       const [propias, g] = await Promise.all([base.listarTiendas(f), G.cargar()]);
       const ext = g.tiendas.filter((t) => !f.localidad || t.localidad === f.localidad);
-      return [...ext, ...propias.filter((t) => !ext.some((e) => e.slug === t.slug))];
+      const lista = [...ext, ...propias.filter((t) => !ext.some((e) => e.slug === t.slug))];
+      return f.limite ? lista.slice(0, f.limite) : lista;
     },
     async guardarTienda(d) {
       const previa = base.auth.actual() ? await base.tiendaDeUsuario(base.auth.actual().uid) : null;

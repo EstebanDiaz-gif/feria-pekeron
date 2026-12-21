@@ -2,14 +2,15 @@
 import { esc, srcSeguro } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
 import { toast, cargandoBtn } from '../lib/dom.js';
-import { comprimir, pesoKB } from '../lib/fotos.js';
+import { comprimir, pesoGuardadoKB } from '../lib/fotos.js';
+import * as Fund from '../lib/fundadores.js';
 import { fotos as CFG } from '../config.js';
 import { CATEGORIAS, categoria } from '../datos/catalogo.js';
 import { camposUbicacion, enlazarUbicacion } from './zona.js';
 
 const RAPIDOS = { talles: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '36', '37', '38', '39', '40', '41', '42', '43'], colores: ['Negro', 'Blanco', 'Gris', 'Azul', 'Rojo', 'Verde', 'Beige', 'Rosa'] };
 // Firestore guarda hasta 1 MB por documento: mientras las fotos vayan adentro, se limita el total.
-const MAX_KB_FIREBASE = 820;
+const MAX_KB_FIREBASE = 850; // tamaño codificado; deja margen al resto del documento
 const PASOS = ['Producto', 'Fotos', 'Detalles', 'Resumen'];
 
 export async function vista(root, r, ctx) {
@@ -21,6 +22,7 @@ export async function vista(root, r, ctx) {
   }
   const v = p || { estado: 'nuevo', disponibilidad: 'disponible', provincia: u.provincia, localidad: u.localidad, barrio: u.barrio, variantes: {} };
   const st = { fotos: (v.fotos || []).map(srcSeguro).filter(Boolean), talles: [...((v.variantes || {}).talles || [])], colores: [...((v.variantes || {}).colores || [])] };
+  const maxFotoKB = Math.max(MAX_KB_FIREBASE, (p?.fotos || []).reduce((a,s) => a + pesoGuardadoKB(s), 0));
   const sinWa = !u.whatsapp;
 
   root.innerHTML = `
@@ -125,8 +127,8 @@ export async function vista(root, r, ctx) {
           <button type="button" class="btn-ico chico" data-quitar="${i}" aria-label="Quitar foto ${i + 1}">${ico('cerrar')}</button></div></div>`).join('')
       + (st.fotos.length < CFG.max ? `<label class="foto-agregar">${ico('camara')}<span>${st.fotos.length ? 'Agregar' : 'Agregar fotos'}</span>
           <input type="file" accept="image/*" multiple data-archivo class="sr"></label>` : '');
-    const kb = st.fotos.reduce((a, s) => a + pesoKB(s), 0);
-    peso.textContent = st.fotos.length ? `${st.fotos.length} ${st.fotos.length === 1 ? 'foto' : 'fotos'} · ${kb} KB${ctx.d.modo === 'firebase' ? ` de ${MAX_KB_FIREBASE} KB` : ''}` : 'Las publicaciones con fotos se venden mucho más.';
+    const kb = st.fotos.reduce((a, s) => a + pesoGuardadoKB(s), 0);
+    peso.textContent = st.fotos.length ? `${st.fotos.length} ${st.fotos.length === 1 ? 'foto' : 'fotos'} · ${kb} KB${ctx.d.modo === 'firebase' ? ` de ${maxFotoKB} KB` : ''}` : 'Las publicaciones con fotos se venden mucho más.';
     const inp = boxF.querySelector('[data-archivo]');
     if (inp) inp.onchange = async () => {
       const lista = [...inp.files].slice(0, CFG.max - st.fotos.length);
@@ -185,7 +187,7 @@ export async function vista(root, r, ctx) {
     }
     if (n === 2) {
       if (!String(f.localidad.value || '').trim()) return ['Elegí la localidad.', f.localidad];
-      if (ctx.d.modo === 'firebase' && st.fotos.reduce((x, y) => x + pesoKB(y), 0) > MAX_KB_FIREBASE) return ['Las fotos pesan demasiado: sacá alguna.', null];
+      if (ctx.d.modo === 'firebase' && st.fotos.reduce((x, y) => x + pesoGuardadoKB(y), 0) > maxFotoKB) return ['Las fotos pesan demasiado: sacá alguna.', null];
     }
     return null;
   }
@@ -229,7 +231,7 @@ export async function vista(root, r, ctx) {
     if (!d.categoria) return falta('Elegí una categoría.', selCat);
     if (!Number.isFinite(precio) || precio <= 0) return falta('Poné un precio mayor a cero.', f.precio);
     if (!String(d.localidad || '').trim()) return falta('Elegí la localidad.', f.localidad);
-    if (ctx.d.modo === 'firebase' && st.fotos.reduce((a, s) => a + pesoKB(s), 0) > MAX_KB_FIREBASE) return falta('Las fotos pesan demasiado: sacá alguna.');
+    if (ctx.d.modo === 'firebase' && st.fotos.reduce((a, s) => a + pesoGuardadoKB(s), 0) > maxFotoKB) return falta('Las fotos pesan demasiado: sacá alguna.');
     const datos = {
       id: p ? p.id : undefined,
       titulo: d.titulo.trim(), descripcion: String(d.descripcion || '').trim(),
@@ -248,6 +250,7 @@ export async function vista(root, r, ctx) {
       const id = await ctx.d.guardarPublicacion(datos);
       toast(p ? 'Cambios guardados.' : datos.disponibilidad === 'disponible' ? '¡Publicado!' : 'Guardada como pausada.');
       ctx.ir('producto-' + id);
+      if (datos.disponibilidad === 'disponible') Fund.reclamar(ctx, id).catch(() => {});
     } catch (x) { err.textContent = x.message; cargandoBtn(b, false); }
   };
 }
