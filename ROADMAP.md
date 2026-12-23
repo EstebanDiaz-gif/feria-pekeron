@@ -83,3 +83,7 @@ Misma app y mismos datos, con otra cara. No cambia reglas, índices, Firebase, I
   servidor, onboarding guiado, foto real del vendedor en las ofertas de Gestión. Clips: etapa futura.
 - **Volver atrás:** `git revert` de los commits "Etapa 3B" en `ronda-development` (o volver al commit
   `3015601`). Como no toca datos ni reglas, no hay nada que migrar.
+
+### Cierre de la Etapa 3B (23/12/2026)
+Dirección visual aprobada. Auditoría funcional completa en `docs/AUDITORIA-CIERRE-3B.md` (49/49 + 29/29 + 26/26).
+Pruebas de navegador versionadas en `test/e2e/`. Pendiente fuera de este entorno: reglas en el emulador.
