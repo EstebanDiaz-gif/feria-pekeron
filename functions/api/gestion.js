@@ -4,6 +4,13 @@
 // - No escribe nada en Gestión.
 // - Guarda una copia por 10 minutos, así los visitantes de la Feria no gastan las lecturas gratis de Firebase
 //   que usan los clientes de Gestión (todos los visitantes comparten la misma copia).
+// - Fase 4.1: lee el catálogo RESUMIDO que publica Gestión (public/cat + cat_d* + cat_i*, ver catpub.js de Gestión),
+//   nunca la colección stock/. En cada refresco lee la cabecera de cada tienda (1 lectura) y solo vuelve a bajar
+//   los bloques cuyo hash cambió; los demás salen de la caché de Cloudflare (guardados por hash, 7 días).
+//   Una tienda sin resumen todavía no aparece (queda en "pendientes"): no se usa el stock como respaldo.
+// - Lecturas por refresco: lista feria/ (1 por tienda) + cabecera de cada tienda (1) + public/info solo si cambió
+//   + los bloques nuevos. Con GESTION_KV (KV gratis de Cloudflare, opcional) el refresco se comparte entre todas
+//   las ubicaciones de Cloudflare; sin KV, cada ubicación refresca por su cuenta.
 //
 // Cada tienda se suma sola desde Gestión (Equipo → "Feria Pekerón" → "Mostrar mis productos en la Feria"),
 // que guarda feria/{sid} = { prov, loc, cat }. TIENDAS queda como respaldo para la tienda Pekerón.
@@ -14,7 +21,8 @@ const PROYECTO = 'controlcompraventa';
 // Clave web pública de Firebase (la misma que ya está en firebase-config.js de Gestión; no es secreta).
 const CLAVE = 'AIzaSyDvPJSTst4xGQtzIegLkpftpi7sN6r78b4';
 const CATALOGO = 'https://pekeronapp.com/';
-const MINUTOS = 10;
+const MINUTOS = 15;
+const HORAS_INFO = 6;     // public/info se relee si cambió su huella (ih) o cada 6 horas
 
 // slug de Gestión → cómo se ubica en la Feria.
 const TIENDAS = {
@@ -32,6 +40,9 @@ const SUBS = {
 
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/`;
 let memoria = { t: 0, datos: null };
+const bloques = new Map();             // copia en memoria de bloques por hash (además de la caché de Cloudflare)
+const DIAS_BLOQUE = 7;
+export const lecturas = { n: 0 };      // contador para pruebas y para el campo "lecturas" de la respuesta
 
 function valor(v) {
   if (!v) return null;
@@ -49,6 +60,7 @@ function campos(f = {}) { const o = {}; for (const k of Object.keys(f)) o[k] = v
 const idDe = (d) => decodeURIComponent(d.name.split('/').pop());
 
 async function leer(ruta) {
+  lecturas.n++;
   const r = await fetch(BASE + ruta + (ruta.includes('?') ? '&' : '?') + 'key=' + CLAVE);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Firestore ${r.status} en ${ruta.split('?')[0]}`);
@@ -65,6 +77,22 @@ async function coleccion(ruta) {
   return out;
 }
 
+// Un bloque del resumen (cat_d{i} o cat_i{i}) con hash h: memoria → caché de Cloudflare → Firestore.
+async function bloque(sid, id, h, cache, waitUntil, ruta) {
+  const k = `${sid}/${id}/${h}`;
+  if (bloques.has(k)) return bloques.get(k);
+  const req = cache ? new Request(`https://cache.pekeron/__gcat/${encodeURIComponent(k)}`) : null;
+  if (req) { const r = await cache.match(req); if (r) { const d = await r.json(); bloques.set(k, d); return d; } }
+  const d = (await doc(ruta || `stores/${sid}/public/${id}`)) || {};
+  if (bloques.size > 2000) bloques.clear();
+  bloques.set(k, d);
+  if (req && h) {
+    const put = cache.put(req, new Response(JSON.stringify(d), { headers: { 'cache-control': `public, max-age=${DIAS_BLOQUE * 86400}` } }));
+    if (waitUntil) waitUntil(put); else await put;
+  }
+  return d;
+}
+
 const img = (s) => (typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s) ? s : '');
 const clave = (s) => String(s || '').trim().toLowerCase();
 function subDe(cat, texto, talles = []) {
@@ -77,14 +105,20 @@ function subDe(cat, texto, talles = []) {
 }
 function talleOrden(a, b) { const x = parseFloat(a), y = parseFloat(b); return (isNaN(x) || isNaN(y)) ? String(a).localeCompare(String(b)) : x - y; }
 
-async function tiendaGestion(slug, cfg, sidDado) {
+async function tiendaGestion(slug, cfg, sidDado, ctx = {}) {
   let sid = sidDado;
   if (!sid) {
     const s = await doc('slugs/' + encodeURIComponent(slug));
     if (!s || !s.sid) return null;
     sid = s.sid;
   }
-  const info = await doc(`stores/${sid}/public/info`);
+  const ventana = Math.floor(Date.now() / (HORAS_INFO * 3600000));
+  const C = await doc(`stores/${sid}/public/cat`);
+  if (C && C.v === 1 && C.on === false) return null;                       // catálogo apagado o tienda suspendida
+  // public/info: con resumen, se reutiliza mientras no cambie su huella; los almacenes la leen cada hora.
+  const info = C && C.v === 1 && C.ih
+    ? await bloque(sid, 'info', `${C.ih}-${ventana}`, ctx.cache, ctx.waitUntil, `stores/${sid}/public/info`)
+    : await doc(`stores/${sid}/public/info`);
   if (!info || !info.enabled || info.susp) return null;
   if (sidDado) { if (!info.slug) return null; slug = info.slug; }
   const wa = ((info.was || []).find((x) => x && x.w) || {}).w || info.wa || '';
@@ -103,9 +137,9 @@ async function tiendaGestion(slug, cfg, sidDado) {
     // Almacén: lista de precios resumida por Gestión.
     const L = await doc(`stores/${sid}/public/lista`);
     if (L && L.n) {
-      const partes = await Promise.all(Array.from({ length: L.n }, (_, i) => doc(`stores/${sid}/public/lista_d${i}`)));
+      const partes = await Promise.all(Array.from({ length: Math.min(L.n, 64) }, (_, i) => (L.h ? bloque(sid, 'lista_d' + i, L.h, ctx.cache, ctx.waitUntil) : doc(`stores/${sid}/public/lista_d${i}`))));
       const fotos = {};
-      const fs = await Promise.all(Array.from({ length: L.ni || 0 }, (_, i) => doc(`stores/${sid}/public/lista_i${i}`).catch(() => null)));
+      const fs = await Promise.all(Array.from({ length: Math.min(L.ni || 0, 64) }, (_, i) => (L.hi ? bloque(sid, 'lista_i' + i, L.hi, ctx.cache, ctx.waitUntil) : doc(`stores/${sid}/public/lista_i${i}`)).catch(() => null)));
       for (const f of fs) for (const x of (f && f.f) || []) fotos[x.i] = img(x.f);
       for (const p of partes) for (const x of (p && p.p) || []) {
         if (!x.p || (x.q != null && x.q <= 0 && !x.w)) continue;
@@ -114,22 +148,25 @@ async function tiendaGestion(slug, cfg, sidDado) {
       }
     }
   } else {
-    // Ropa, calzado y demás: una ficha por talle en stock/; se agrupan como en el catálogo de Gestión.
-    const st = await coleccion(`stores/${sid}/stock`);
-    const g = {};
-    for (const x of st) {
-      const k = clave(x.s || x.n);
-      const a = g[k] || (g[k] = { k, n: '', d: '', cat: '', pn: 0, pm: 0, img: '', oh: false, q: 0, sz: [] });
-      a.n = x.n || a.n; if (x.d) a.d = x.d; if (x.cat) a.cat = x.cat; if (x.pn) a.pn = x.pn; if (x.pm) a.pm = x.pm;
-      if (x.img) a.img = x.img; if (x.oh) a.oh = true;
-      a.q += Math.max(Number(x.q) || 0, 0);
-      if (x.z && (x.q || 0) > 0) a.sz.push(String(x.z));
+    // Ropa, calzado y demás: catálogo resumido (cabecera + bloques por hash). Sin resumen, la tienda no aparece.
+    if (!C || C.v !== 1 || !(C.n > 0)) return { tienda, publicaciones: [], pendiente: true };
+    const n = Math.min(C.n, 64), ni = Math.min(C.ni || 0, 64), hd = C.hd || [], hi = C.hi || [];
+    const partes = await Promise.all(Array.from({ length: n }, (_, i) => bloque(sid, 'cat_d' + i, hd[i] || '', ctx.cache, ctx.waitUntil)));
+    const lista = [];
+    for (const p of partes) for (const x of (p && p.p) || []) if (x && x.k && !x.nf && !x.dm && (x.pn || x.pm)) lista.push(x);
+    // Solo se bajan los bloques de fotos que tienen alguna foto de un producto que se va a mostrar.
+    const fotos = {};
+    if (lista.some((x) => x.f)) {
+      const fs = await Promise.all(Array.from({ length: ni }, (_, i) => bloque(sid, 'cat_i' + i, hi[i] || '', ctx.cache, ctx.waitUntil).catch(() => null)));
+      for (const f of fs) for (const x of (f && f.f) || []) fotos[x.k] = img(x.f);
     }
-    pubs = Object.values(g).filter((a) => !a.oh && a.q > 0 && (a.pn || a.pm)).map((a) => ({
-      ...comun, id: `g-${slug}-${encodeURIComponent(a.k).slice(0, 120)}`, titulo: a.n, descripcion: a.d,
-      precio: a.pn || a.pm, subcategoria: subDe(cfg.categoria, a.cat + ' ' + a.n, a.sz) || '',
-      fotos: img(a.img) ? [img(a.img)] : [], variantes: { talles: [...new Set(a.sz)].sort(talleOrden), colores: [] }, stock: a.q,
-    }));
+    pubs = lista.map((x) => {
+      const talles = (x.z || []).map(String);
+      return { ...comun, id: `g-${slug}-${encodeURIComponent(x.k).slice(0, 120)}`, titulo: x.n || '', descripcion: x.d || '',
+        precio: x.pn || x.pm, subcategoria: subDe(cfg.categoria, (x.cat || '') + ' ' + (x.n || ''), talles) || '',
+        fotos: fotos[x.k] ? [fotos[x.k]] : [], variantes: { talles: [...new Set(talles)].sort(talleOrden), colores: [] },
+        stock: typeof x.q === 'number' ? x.q : null, ultimas: x.u === 1 };
+    });
   }
   return { tienda, publicaciones: pubs };
 }
@@ -145,40 +182,50 @@ export async function inscriptas() {
     provincia: texto(d.prov, 40) || 'Tucumán', localidad: texto(d.loc, 60), categoria: CATS.includes(d.cat) ? d.cat : 'otros' } }));
 }
 
-async function armar() {
-  const res = { tiendas: [], publicaciones: [], actualizado: Date.now(), errores: [] };
+export async function armar(ctx = {}) {
+  const res = { tiendas: [], publicaciones: [], actualizado: Date.now(), errores: [], pendientes: [] };
+  const l0 = lecturas.n;
   const desdeGestion = await inscriptas();
   const ya = new Set(desdeGestion.map((x) => x.slug));
   const todas = [...desdeGestion, ...Object.entries(TIENDAS).filter(([slug]) => !ya.has(slug)).map(([slug, cfg]) => ({ slug, cfg, sid: null }))];
   const vistas = new Set();
   await Promise.all(todas.map(async ({ slug, cfg, sid }) => {
     try {
-      const t = await tiendaGestion(slug, cfg, sid);
+      const t = await tiendaGestion(slug, cfg, sid, ctx);
       if (t && vistas.has(t.tienda.slug)) return;
       if (t) vistas.add(t.tienda.slug);
+      if (t && t.pendiente) { res.pendientes.push(t.tienda.slug); return; }
       if (t) { res.tiendas.push(t.tienda); res.publicaciones.push(...t.publicaciones); }
     } catch (e) { res.errores.push(`${slug}: ${e.message}`); }
   }));
+  res.lecturas = lecturas.n - l0;
   return res;
 }
 
-export async function onRequestGet({ request, waitUntil }) {
+export async function onRequestGet({ request, env = {}, waitUntil }) {
   // Antes de mirar la caché o consultar Gestión: las vistas previas nunca acceden al catálogo real.
   if (!esOrigenReal(request.url)) {
     return new Response(JSON.stringify({ tiendas: [], publicaciones: [], errores: [], modo: 'local' }), {
       headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
     });
   }
-  const ahora = Date.now();
+  const ahora = Date.now(), vigente = (t) => ahora - t < MINUTOS * 60000;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const claveCache = new Request(new URL('/__cache/gestion-v3', request.url).toString());
-  if (memoria.datos && ahora - memoria.t < MINUTOS * 60000) return responder(memoria.datos);
+  const claveCache = new Request(new URL('/__cache/gestion-v4', request.url).toString());
+  if (memoria.datos && vigente(memoria.t)) return responder(memoria.datos);
   if (cache) { const r = await cache.match(claveCache); if (r) return r; }
-  const datos = await armar();
-  if (!datos.errores.length) memoria = { t: ahora, datos };
-  const r = responder(datos);
-  if (cache && !datos.errores.length) waitUntil(cache.put(claveCache, r.clone()));
-  return r;
+  // Copia compartida entre ubicaciones (opcional): si otra ubicación ya refrescó, se usa esa.
+  const kv = env.GESTION_KV;
+  if (kv) {
+    try { const g = await kv.get('gestion-v4', 'json'); if (g && g.t && vigente(g.t) && g.datos) { memoria = { t: g.t, datos: g.datos }; return guardar(responder(g.datos)); } } catch {}
+  }
+  const datos = await armar({ cache, waitUntil });
+  if (!datos.errores.length) {
+    memoria = { t: ahora, datos };
+    if (kv) { try { waitUntil(kv.put('gestion-v4', JSON.stringify({ t: ahora, datos }), { expirationTtl: 86400 })); } catch {} }
+  }
+  return datos.errores.length ? responder(datos) : guardar(responder(datos));
+  function guardar(r) { if (cache) waitUntil(cache.put(claveCache, r.clone())); return r; }
 }
 
 function responder(datos) {

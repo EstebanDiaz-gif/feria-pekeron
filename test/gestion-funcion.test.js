@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { campos } from './ayuda/firestore.js';
 
 const S = (v) => ({ stringValue: v }), I = (v) => ({ integerValue: String(v) }), B = (v) => ({ booleanValue: v });
 const IMG = 'data:image/jpeg;base64,AAAA';
@@ -7,16 +8,20 @@ const docs = {
   'slugs/pekeron': { sid: S('kvku2jzkrf') },
   'stores/kvku2jzkrf/public/info': { enabled: B(true), name: S('Pekeron'), wa: S('5493815123456'), tag: S('Ropa y zapatillas'), slug: S('pekeron') },
 };
-const stock = [
-  { name: '.../stock/a1', fields: { n: S('Zapatilla Urbana'), s: S('ZU1'), z: S('40'), q: I(2), pn: I(45000), img: S(IMG), cat: S('Zapatillas') } },
-  { name: '.../stock/a2', fields: { n: S('Zapatilla Urbana'), s: S('ZU1'), z: S('38'), q: I(1), pn: I(45000) } },
-  { name: '.../stock/b1', fields: { n: S('Remera oculta'), q: I(5), pn: I(9000), oh: B(true) } },
-  { name: '.../stock/c1', fields: { n: S('Sin stock'), q: I(0), pn: I(9000) } },
-  { name: '.../stock/d1', fields: { n: S('Sin precio'), q: I(3) } },
-];
+const cat = {
+  'stores/kvku2jzkrf/public/cat': campos({ v: 1, n: 1, ni: 1, hd: ['h1'], hi: ['i1'], count: 2, at: 1, q: false }),
+  'stores/kvku2jzkrf/public/cat_d0': campos({ v: 1, p: [
+    { k: 'zu1', i: 'a1', n: 'Zapatilla Urbana', s: 'ZU1', cat: 'Zapatillas', pn: 45000, z: ['40', '38'], f: 1 },
+    { k: 'solo local', n: 'Solo en mi catálogo', pn: 100, nf: 1 },
+    { k: 'demo', n: 'Producto de ejemplo', pn: 100, dm: 1 },
+  ] }),
+  'stores/kvku2jzkrf/public/cat_i0': campos({ v: 1, f: [{ k: 'zu1', f: IMG }] }),
+};
+Object.assign(docs, cat);
+const pedidas = [];
 globalThis.fetch = async (url) => {
   const ruta = decodeURIComponent(url.split('/documents/')[1].split('?')[0]);
-  if (ruta === 'stores/kvku2jzkrf/stock') return new Response(JSON.stringify({ documents: stock }));
+  pedidas.push(ruta);
   if (docs[ruta]) return new Response(JSON.stringify({ fields: docs[ruta] }));
   return new Response('{}', { status: 404 });
 };
@@ -33,10 +38,12 @@ test('la función arma tienda y publicaciones desde el catálogo público de Ges
   const p = d.publicaciones[0];
   assert.equal(p.titulo, 'Zapatilla Urbana');
   assert.equal(p.precio, 45000);
-  assert.equal(p.stock, 3);
+  assert.equal(p.stock, null);   // sin cantidades exactas
+  assert.ok(!pedidas.some((r) => r.includes('/stock')), 'nunca lee el stock');
+  assert.ok(!d.publicaciones.some((x) => x.titulo === 'Solo en mi catálogo' || x.titulo === 'Producto de ejemplo'));
   assert.deepEqual(p.variantes.talles, ['38', '40']);
   assert.equal(p.subcategoria, 'Zapatillas');
   assert.deepEqual(p.fotos, [IMG]);
   assert.equal(p.tienda, 'pekeron');
-  assert.match(r.headers.get('cache-control'), /s-maxage=600/);
+  assert.match(r.headers.get('cache-control'), /s-maxage=900/);
 });

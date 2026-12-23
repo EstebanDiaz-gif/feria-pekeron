@@ -68,7 +68,7 @@ export async function vista(root, r, ctx) {
       </div>` : ''}
 
       <div class="entrega">${ico('caja')}<span><strong>Retiro o envío a coordinar con el vendedor</strong>
-        ${stock ? `El vendedor cargó ${stock} ${stock === 1 ? 'unidad' : 'unidades'}. ` : ''}Consultá disponibilidad antes de ir o pagar.</span></div>
+        ${stock ? `El vendedor cargó ${stock} ${stock === 1 ? 'unidad' : 'unidades'}. ` : p.ultimas ? 'Quedan pocas unidades. ' : ''}Consultá disponibilidad antes de ir o pagar.</span></div>
 
       ${p.descripcion ? `<h2 class="sub-tit">Descripción</h2><p class="descripcion">${esc(p.descripcion)}</p>` : ''}
 

@@ -87,3 +87,13 @@ Misma app y mismos datos, con otra cara. No cambia reglas, índices, Firebase, I
 ### Cierre de la Etapa 3B (23/12/2026)
 Dirección visual aprobada. Auditoría funcional completa en `docs/AUDITORIA-CIERRE-3B.md` (49/49 + 29/29 + 26/26).
 Pruebas de navegador versionadas en `test/e2e/`. Pendiente fuera de este entorno: reglas en el emulador.
+
+## Etapa 4 · Fase 4.1: catálogo liviano y seguro (en desarrollo, sin publicar)
+
+- `functions/api/gestion.js` lee el catálogo resumido de Gestión (`public/cat`, `cat_d*`, `cat_i*`) y nunca el stock.
+  Cada refresco (15 min) lee la lista `feria/` y la cabecera de cada tienda; los bloques se guardan por hash 7 días
+  y `public/info` se relee solo si cambió su huella o cada 6 h. Tiendas sin resumen: en `pendientes`, sin respaldo.
+- Copia compartida opcional entre ubicaciones de Cloudflare con KV (`GESTION_KV`, gratis). No está creado ni vinculado.
+- Ficha de producto: "Quedan pocas unidades" en vez de la cantidad exacta.
+- Detalle, consumo y migración: `docs/FASE-4-1-CATALOGO.md` del repo de Gestión (rama `fase-4-1-catalogo`).
+- Pruebas: `test/gestion-resumen.test.js` (+ funcion e inscriptas actualizadas). 30/30.
