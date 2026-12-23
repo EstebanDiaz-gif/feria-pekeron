@@ -5,7 +5,7 @@ import { insignia } from '../lib/fundadores.js';
 import { ico } from '../lib/iconos.js';
 import { toast } from '../lib/dom.js';
 import { categoria, ESTADOS } from '../datos/catalogo.js';
-import { avatar, grilla, metaPub, vacio } from './componentes.js';
+import { avatar, grilla, metaPub, vacio, atras } from './componentes.js';
 
 export async function vista(root, r, ctx) {
   const p = await ctx.d.publicacion(r.param);
@@ -25,71 +25,94 @@ export async function vista(root, r, ctx) {
   const v = p.variantes || {};
   const lugar = [p.barrio, p.localidad, p.provincia].filter(Boolean).join(', ');
 
+  const nFotos = fotos.length;
+  const talles = (v.talles || []).filter(Boolean), colores = (v.colores || []).filter(Boolean);
+  const stock = Number(p.stock) || 0;
+  const quien = t ? t.nombre : p.vendedorNombre;
+
   root.innerHTML = `
-  <div class="barra-vista barra-flotante">
+  <div class="barra-vista sin-borde">
     <button class="btn-ico" data-atras aria-label="Volver">${ico('atras')}</button>
-    <span class="fila-ico">
+    <h1 class="sr">${esc(p.titulo)}</h1>
+    <div class="barra-acc">
+      <button class="btn-ico" data-compartir aria-label="Compartir publicación">${ico('compartir')}</button>
       <button class="btn-ico" data-fav aria-pressed="false" aria-label="Guardar en favoritos">${ico('corazon')}</button>
-      <button class="btn-ico" data-compartir aria-label="Copiar link de la publicación">${ico('compartir')}</button>
-    </span>
+    </div>
   </div>
   <div class="detalle">
-    <div class="galeria">
-      ${fotos.length ? `<div class="galeria-pista" data-pista>${fotos.map((s, i) => `<img src="${s}" alt="Foto ${i + 1} de ${esc(p.titulo)}">`).join('')}</div>
-        ${fotos.length > 1 ? `<span class="galeria-num" data-num>1/${fotos.length}</span>` : ''}`
-      : `<div class="galeria-vacia">${ico('foto')}<span>Sin fotos</span></div>`}
+    <div class="galeria-wrap">
+      <div class="galeria">
+        ${nFotos ? `<div class="galeria-pista" data-pista tabindex="0" aria-label="Fotos de ${esc(p.titulo)}">${fotos.map((x, i) => `<img src="${x}" alt="Foto ${i + 1} de ${nFotos}: ${esc(p.titulo)}" ${i ? 'loading="lazy"' : ''}>`).join('')}</div>`
+        : `<div class="galeria-vacia">${ico('foto')}<span>El vendedor no cargó fotos</span></div>`}
+      </div>
+      ${nFotos > 1 ? `<div class="galeria-puntos" aria-hidden="true" data-puntos>${fotos.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div><p class="sr" aria-live="polite" data-num>Foto 1 de ${nFotos}</p>` : ''}
     </div>
 
     <div class="detalle-info">
-      ${mia ? `<div class="nota">${ico('info')} Esta es tu publicación${p.disponibilidad !== 'disponible' ? ` · <b>${p.disponibilidad === 'vendida' ? 'marcada como vendida' : 'pausada: no la ve nadie'}</b>` : ''}. <a href="#editar-${esc(p.id)}">Editar</a></div>` : ''}
-      <p class="meta">${metaPub(p)}</p>
-      <h1 class="detalle-tit">${esc(p.titulo)}</h1>
+      ${mia ? `<div class="nota">${ico('info')}<span>Es tu publicación${p.disponibilidad !== 'disponible' ? ` · <b>${p.disponibilidad === 'vendida' ? 'marcada como vendida' : 'pausada: no la ve nadie'}</b>` : ''}. <a href="#editar-${esc(p.id)}">Editar</a></span></div>` : ''}
+      <h2 class="detalle-tit">${esc(p.titulo)}</h2>
       <p class="detalle-precio">${fmtPrecio(p.precio)}</p>
-      ${vendida ? '<p class="disp disp-no">Vendido</p>' : '<p class="disp">Disponible</p>'}
+      <p class="detalle-vend">${ico(t ? 'tienda' : 'usuario')}<span>${esc(quien)}${p.localidad ? ' · ' + esc(p.localidad) : ''}</span></p>
       <div class="det-chips">
-        <span class="det-chip det-chip-am">${esc(ESTADOS[p.estado] || '')}</span>
+        <span class="det-chip">${esc(ESTADOS[p.estado] || '')}</span>
         ${p.subcategoria ? `<span class="det-chip">${esc(p.subcategoria)}</span>` : ''}
-        ${(v.talles || []).length === 1 ? `<span class="det-chip">Talle ${esc(v.talles[0])}</span>` : ''}
-        ${(v.colores || []).length === 1 ? `<span class="det-chip">${esc(v.colores[0])}</span>` : ''}
+        ${vendida ? '<span class="chip-estado gris">Vendido</span>' : ''}
       </div>
 
-      ${(v.talles && v.talles.length) || (v.colores && v.colores.length) ? `<div class="variantes">
-        ${v.talles && v.talles.length ? `<div><span class="etq">Talles</span><div class="chips-fijos">${v.talles.map((x) => `<span class="chip-fijo">${esc(x)}</span>`).join('')}</div></div>` : ''}
-        ${v.colores && v.colores.length ? `<div><span class="etq">Colores</span><div class="chips-fijos">${v.colores.map((x) => `<span class="chip-fijo">${esc(x)}</span>`).join('')}</div></div>` : ''}
+      ${talles.length || colores.length ? `<div class="variantes">
+        ${talles.length ? `<fieldset><legend class="etq">Talle</legend><div class="opciones">${talles.map((x) => `<label class="opcion"><input type="radio" name="talle" value="${esc(x)}" ${talles.length === 1 ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div></fieldset>` : ''}
+        ${colores.length ? `<fieldset><legend class="etq">Color</legend><div class="opciones">${colores.map((x) => `<label class="opcion"><input type="radio" name="color" value="${esc(x)}" ${colores.length === 1 ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div></fieldset>` : ''}
+        <p class="ayuda">Elegí ${talles.length && colores.length ? 'talle y color' : talles.length ? 'tu talle' : 'el color'} y lo sumamos al mensaje para el vendedor.</p>
       </div>` : ''}
+
+      <div class="entrega">${ico('caja')}<span><strong>Retiro o envío a coordinar con el vendedor</strong>
+        ${stock ? `El vendedor cargó ${stock} ${stock === 1 ? 'unidad' : 'unidades'}. ` : ''}Consultá disponibilidad antes de ir o pagar.</span></div>
+
+      ${p.descripcion ? `<h2 class="sub-tit">Descripción</h2><p class="descripcion">${esc(p.descripcion)}</p>` : ''}
 
       <dl class="datos">
         <div><dt>Estado</dt><dd>${esc(ESTADOS[p.estado] || '')}</dd></div>
         ${cat ? `<div><dt>Categoría</dt><dd><a href="#categoria-${esc(cat.id)}">${esc(cat.nombre)}</a>${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}</dd></div>` : ''}
-        ${p.stock ? `<div><dt>Disponibles</dt><dd>${esc(p.stock)} ${Number(p.stock) === 1 ? 'unidad' : 'unidades'}</dd></div>` : ''}
-        <div><dt>Ubicación</dt><dd>${ico('ubicacion')} ${esc(lugar)}</dd></div>
+        ${lugar ? `<div><dt>Ubicación</dt><dd>${esc(lugar)}</dd></div>` : ''}
+        ${p.creado ? `<div><dt>Publicado</dt><dd>${esc(metaPub(p).split(' · ').pop())}</dd></div>` : ''}
       </dl>
 
-      ${p.descripcion ? `<h2 class="sub-tit">Descripción</h2><p class="descripcion">${esc(p.descripcion)}</p>` : ''}
-
-      <h2 class="sub-tit">Información del vendedor</h2>
+      <h2 class="sub-tit">Vendedor</h2>
       <div class="vendedor">
         ${avatar(t || { nombre: p.vendedorNombre })}
-        <div class="vendedor-txt"><strong>${esc(t ? t.nombre : p.vendedorNombre)}</strong>${insignia(p.uid)}
+        <div class="vendedor-txt"><strong>${esc(quien)}</strong>${insignia(p.uid)}
           <span class="txt-sec">${t ? (t.origen === 'gestion' ? 'Tienda con Pekeron Gestión' : 'Tienda en Pekeron') : 'Vendedor particular'}</span>
           ${lugar ? `<span class="txt-sec vend-lugar">${ico('ubicacion')} ${esc(p.localidad || lugar)}</span>` : ''}</div>
         ${t ? `<a class="btn btn-sec btn-chico" href="#tienda-${esc(t.slug)}">Ver tienda</a>` : ''}
       </div>
 
-      <div class="nota nota-aviso">${ico('escudo')}<span>Comprá seguro: mirá el producto antes de pagar y nunca mandes una seña a alguien que no conocés.</span></div>
+      <div class="nota nota-aviso">${ico('escudo')}<span>Comprá seguro: mirá el producto antes de pagar y nunca mandes una seña a alguien que no conocés. Pekeron no cobra ni intermedia en el pago.</span></div>
+
+      <div class="barra-accion">
+        ${vendida ? '<span class="btn btn-sec" aria-disabled="true">Este producto ya se vendió</span>'
+          : wa ? `<a class="btn btn-wa btn-grande" href="${esc(wa)}" target="_blank" rel="noopener" data-consultar>${ico('chat')} Consultar al vendedor</a>`
+          : '<span class="btn btn-sec" aria-disabled="true">El vendedor no cargó un contacto</span>'}
+        ${p.origen === 'gestion' && /^https:\/\/pekeronapp\.com\//.test(p.linkCatalogo || '') ? `<a class="btn btn-sec btn-catalogo" href="${esc(p.linkCatalogo)}" target="_blank" rel="noopener">${ico('tienda')} Ver el catálogo completo y pedir</a>` : ''}
+        ${!vendida && wa ? '<span class="barra-accion-txt">Se abre WhatsApp con un mensaje listo para enviar.</span>' : ''}
+      </div>
     </div>
 
-    ${otras.length ? `<section class="seccion"><div class="seccion-cab"><h2>Más de ${esc(t.nombre)}</h2></div>${grilla(otras, { mostrarTienda: false })}</section>` : ''}
-  </div>
-
-  <div class="barra-accion">
-    ${vendida ? '<span class="btn btn-sec ancho" aria-disabled="true">Este producto ya se vendió</span>'
-      : wa ? `<a class="btn btn-wa ancho" href="${esc(wa)}" target="_blank" rel="noopener">${ico('whatsapp')} Contactar por WhatsApp</a>`
-      : '<span class="btn btn-sec ancho" aria-disabled="true">El vendedor no cargó su WhatsApp</span>'}
-    ${p.origen === 'gestion' && /^https:\/\/pekeronapp\.com\//.test(p.linkCatalogo || '') ? `<a class="btn btn-sec ancho btn-catalogo" href="${esc(p.linkCatalogo)}" target="_blank" rel="noopener">${ico('tienda')} Ver todo el catálogo y hacer el pedido</a>` : ''}
+    ${otras.length ? `<section class="seccion"><div class="seccion-cab"><h2>Más de ${esc(t.nombre)}</h2><a href="#tienda-${esc(t.slug)}">Ver tienda</a></div>${grilla(otras, { mostrarTienda: false })}</section>` : ''}
   </div>`;
 
-  root.querySelector('[data-atras]').onclick = () => { if (history.length > 1) history.back(); else ctx.ir('inicio'); };
+  // El talle o color elegido viaja en el mensaje de WhatsApp.
+  const btnC = root.querySelector('[data-consultar]');
+  const armarMensaje = () => {
+    if (!btnC) return;
+    const tl = root.querySelector('input[name=talle]:checked'), co = root.querySelector('input[name=color]:checked');
+    const extra = [tl ? 'talle ' + tl.value : '', co ? 'color ' + co.value : ''].filter(Boolean).join(', ');
+    const link = waLink((t && t.whatsapp) || p.whatsapp, `Hola! Vi "${p.titulo}" (${fmtPrecio(p.precio)}) en Pekeron${extra ? ' (' + extra + ')' : ''}. ¿Sigue disponible?\n${url}`);
+    if (link) btnC.href = link;
+  };
+  root.querySelectorAll('input[name=talle], input[name=color]').forEach((x) => x.addEventListener('change', armarMensaje));
+  armarMensaje();
+
+  root.querySelector('[data-atras]').onclick = () => atras(ctx, 'inicio');
   if (!mia) ctx.d.registrarVisto(p);
 
   // Favorito
@@ -109,11 +132,14 @@ export async function vista(root, r, ctx) {
   const btnWa = root.querySelector('.btn-wa');
   if (btnWa && !mia) btnWa.addEventListener('click', () => { ctx.d.registrarConsulta(p).catch(() => {}); });
   root.querySelector('[data-compartir]').onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ title: p.titulo, text: `${p.titulo} · ${fmtPrecio(p.precio)} en Pekeron`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); toast('Link copiado. Pegalo donde quieras compartirlo.'); }
     catch { toast('No se pudo copiar el link en este navegador.', 'error'); }
   };
-  const pista = root.querySelector('[data-pista]'), num = root.querySelector('[data-num]');
+  const pista = root.querySelector('[data-pista]'), num = root.querySelector('[data-num]'), puntos = root.querySelectorAll('[data-puntos] span');
   if (pista && num) pista.addEventListener('scroll', () => {
-    num.textContent = `${Math.round(pista.scrollLeft / pista.clientWidth) + 1}/${fotos.length}`;
+    const i = Math.round(pista.scrollLeft / pista.clientWidth);
+    puntos.forEach((x, k) => x.classList.toggle('on', k === i));
+    num.textContent = `Foto ${i + 1} de ${fotos.length}`;
   }, { passive: true });
 }

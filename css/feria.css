@@ -780,10 +780,15 @@ body.app-instalada [data-instalar] { display: none !important; }
   .pedilo { max-width: 1120px; }
   .detalle { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px 32px; padding: 20px var(--margen) 0; }
   .detalle > .seccion { grid-column: 1 / -1; padding: 24px 0 0; }
-  .galeria { border-radius: var(--r-l); overflow: hidden; align-self: start; position: sticky; top: calc(var(--alto-top, 104px) + 72px); }
+  .galeria-wrap { align-self: start; position: sticky; top: calc(var(--alto-top, 104px) + 72px); }
+  .galeria { border-radius: var(--r-l); overflow: hidden; }
   .detalle-info { padding: 0; }
   .detalle .barra-accion { position: static; padding: 0; border: 0; margin: 8px 0 0; }
   .tienda-portada { height: 220px; border-radius: 0 0 var(--r-l) var(--r-l); }
   .menu-lista, .accesos, .lista-compras, .mis-lista, .tabs, .vendiste, .grupo-tit, .cuenta-cab, .negocio-cab, .oport, .gestion-card, .seg-tabs, .notif-lista { max-width: 760px; margin-left: auto; margin-right: auto; }
   .grupo-tit { padding: 0 var(--margen); }
 }
+.tienda-nombre { font-size: 24px; overflow-wrap: anywhere; }
+.tienda-portada:empty { height: 56px; }
+.detalle-info > .barra-accion { margin-left: calc(-1 * var(--margen)); margin-right: calc(-1 * var(--margen)); }
+@media (min-width: 900px) { .detalle-info > .barra-accion { margin: 8px 0 0; } }

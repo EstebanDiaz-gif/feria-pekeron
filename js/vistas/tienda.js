@@ -4,7 +4,7 @@ import { protegerWhatsApp } from '../lib/acceso.js';
 import { insignia } from '../lib/fundadores.js';
 import { ico } from '../lib/iconos.js';
 import { toast } from '../lib/dom.js';
-import { avatar, grilla, vacio } from './componentes.js';
+import { avatar, grilla, vacio, atras } from './componentes.js';
 
 export async function vista(root, r, ctx) {
   const t = await ctx.d.tienda(r.param);
@@ -18,30 +18,31 @@ export async function vista(root, r, ctx) {
   const lugar = [t.direccion, t.localidad, t.provincia].filter(Boolean).join(', ');
 
   root.innerHTML = `
-    <div class="tienda-portada" ${portada ? '' : 'data-sin'}>${portada ? `<img src="${portada}" alt="">` : ''}
-      <button class="btn-ico flotante" data-atras aria-label="Volver">${ico('atras')}</button></div>
+    <div class="barra-vista"><button class="btn-ico" data-atras aria-label="Volver">${ico('atras')}</button><h1>${esc(t.nombre)}</h1>
+      <div class="barra-acc"><button class="btn-ico" data-link aria-label="Compartir tienda">${ico('compartir')}</button></div></div>
+    <div class="tienda-portada">${portada ? `<img src="${portada}" alt="">` : ''}</div>
     <div class="tienda-cab">
       ${avatar(t, 'avatar-xl')}
-      <h1>${esc(t.nombre)}</h1>
+      <h2 class="tienda-nombre">${esc(t.nombre)}</h2>
       ${insignia(t.uid)}
       ${lugar ? `<p class="txt-sec">${ico('ubicacion')} ${esc(lugar)}</p>` : ''}
       ${t.descripcion ? `<p class="tienda-desc">${esc(t.descripcion)}</p>` : ''}
       ${t.origen === 'gestion' ? `<span class="chip-tipo">${ico('check')} Usa Pekeron Gestión</span>` : ''}
       <div class="fila-btns">
-        ${t.origen === 'gestion' && /^https:\/\/pekeronapp\.com\//.test(t.linkCatalogo || '') ? `<a class="btn btn-pri" href="${esc(t.linkCatalogo)}" target="_blank" rel="noopener">${ico('tienda')} Catálogo y pedidos</a>` : ''}
-        ${wa ? `<a class="btn btn-wa" href="${esc(wa)}" target="_blank" rel="noopener">${ico('whatsapp')} WhatsApp</a>` : ''}
+        ${wa ? `<a class="btn btn-wa" href="${esc(wa)}" target="_blank" rel="noopener">${ico('chat')} Consultar</a>` : ''}
+        ${t.origen === 'gestion' && /^https:\/\/pekeronapp\.com\//.test(t.linkCatalogo || '') ? `<a class="btn btn-sec" href="${esc(t.linkCatalogo)}" target="_blank" rel="noopener">${ico('tienda')} Catálogo y pedidos</a>` : ''}
         ${ig ? `<a class="btn btn-sec" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">${ico('instagram')} Instagram</a>` : ''}
-        <button class="btn btn-sec" data-link>${ico('compartir')} Copiar link</button>
       </div>
-      ${mia ? `<p class="nota">${ico('info')} Es tu tienda. <a href="#mi-tienda">Editar datos</a> · <a href="#publicar">Publicar producto</a></p>` : ''}
+      ${mia ? `<p class="nota">${ico('info')}<span>Es tu tienda. <a href="#mi-tienda">Editar datos</a> · <a href="#publicar">Publicar producto</a></span></p>` : ''}
     </div>
     <section class="seccion"><div class="seccion-cab"><h2>Catálogo</h2><span class="txt-sec">${prods.length} ${prods.length === 1 ? 'producto' : 'productos'}</span></div>
-      ${prods.length ? grilla(prods, { mostrarTienda: false }) : vacio('Esta tienda todavía no publicó productos', mia ? 'Publicá tu primer producto y aparece acá.' : 'Volvé a mirar en unos días.', mia ? '<a class="btn btn-pri" href="#publicar">Publicar</a>' : '')}
+      ${prods.length ? grilla(prods, { mostrarTienda: false }) : vacio('Esta tienda todavía no publicó productos', mia ? 'Publicá tu primer producto y aparece acá.' : 'Volvé a mirar en unos días.', mia ? '<a class="btn btn-pri" href="#publicar">Publicar</a>' : '', 'tienda')}
     </section>`;
 
   protegerWhatsApp(root, ctx, { vendedor: t.nombre });
-  root.querySelector('[data-atras]').onclick = () => { if (history.length > 1) history.back(); else ctx.ir('tiendas'); };
+  root.querySelector('[data-atras]').onclick = () => atras(ctx, 'tiendas');
   root.querySelector('[data-link]').onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ title: t.nombre, text: `${t.nombre} en Pekeron`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); toast('Link de la tienda copiado.'); }
     catch { toast('No se pudo copiar en este navegador.', 'error'); }
   };
