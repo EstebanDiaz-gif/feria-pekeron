@@ -1,55 +1,60 @@
-// Pantalla de la campanita: pestañas Destacadas / Compras / Ventas / Tiendas + "También podrían gustarte".
+// Actividad (campanita): avisos agrupados en Compras / Ventas / Tiendas / Novedades + "También podrían gustarte".
+// Usa lo mismo que la campanita (lib/campana.js): una consulta a la vez y guardada unos minutos por cuenta.
 import { esc, srcSeguro, hace } from '../lib/util.js';
-import { ico } from '../lib/iconos.js';
-import { ilus } from '../lib/ilustraciones.js';
+import { ico, hay } from '../lib/iconos.js';
 import { ultimaVista, marcarVistas } from '../datos/notificaciones.js';
 import { obtener } from '../lib/campana.js';
 import { grilla, vacio } from './componentes.js';
 
 const TABS = [
-  ['destacadas', 'Destacadas', 'estrella'],
-  ['compras', 'Compras', 'bolsa'],
-  ['ventas', 'Ventas', 'chat'],
-  ['tiendas', 'Tiendas', 'tienda'],
+  ['compras', 'Compras'], ['ventas', 'Ventas'], ['tiendas', 'Tiendas'], ['destacadas', 'Novedades'],
 ];
 const VACIOS = {
-  destacadas: ['No hay novedades', 'Acá te avisamos lanzamientos y novedades de Pekeron.'],
-  compras: ['Nada por ahora', 'Guardá favoritos con el corazón y te avisamos si bajan de precio o se venden.'],
-  ventas: ['Sin consultas nuevas', 'Las consultas de WhatsApp y solicitudes compatibles aparecen acá.'],
-  tiendas: ['Sin novedades de tiendas', 'Cuando las tiendas publiquen productos nuevos, aparecen acá.'],
+  compras: ['Nada por ahora', 'Acá llegan las ofertas a lo que pediste y los avisos de tus favoritos (si bajan de precio o se venden).', 'bolsa'],
+  ventas: ['Sin avisos de ventas', 'Las consultas por tus publicaciones y las solicitudes de compradores compatibles aparecen acá.', 'bandeja'],
+  tiendas: ['Sin novedades de tiendas', 'Cuando las tiendas publiquen productos nuevos, aparecen acá.', 'tienda'],
+  destacadas: ['No hay novedades', 'Acá te contamos lanzamientos y cambios de Pekeron.', 'campana'],
 };
-let tab = 'destacadas';
+let tab = '';
+let desdeEntrada = 0; // lo que era nuevo al entrar sigue marcado como nuevo al cambiar de pestaña
 
 export async function vista(root, r, ctx) {
   const uid = ctx.usuario ? ctx.usuario.uid : null;
-  const desde = ultimaVista(uid);
+  if (r.primera !== false) desdeEntrada = ultimaVista(uid);
+  const desde = desdeEntrada;
   let n, sinRed = false;
   try { n = await obtener(ctx); }
   catch (e) { n = { destacadas: [], compras: [], ventas: [], tiendas: [] }; sinRed = true; }
-  if (!n[tab].length) { const conAlgo = TABS.find(([k]) => n[k].length); if (conAlgo && r.primera !== false) tab = conAlgo[0]; }
   const nuevas = (k) => n[k].filter((x) => !x.propia && x.at > desde).length;
-  const recos = await recomendados(ctx);
+  // Al entrar: la primera pestaña con avisos nuevos; si no hay, la primera con algo.
+  if (r.primera !== false) tab = (TABS.find(([k]) => nuevas(k)) || TABS.find(([k]) => n[k].length) || TABS[0])[0];
+  const recos = await recomendados(ctx).catch(() => []);
+  if (!root.isConnected) return;
 
   root.innerHTML = `
-  <div class="barra-vista"><button class="btn-ico" data-atras aria-label="Volver">${ico('atras')}</button><h1>Notificaciones</h1></div>
-  <div class="notif-tabs" role="tablist" aria-label="Tipos de notificación">
-    ${TABS.map(([k, t, i]) => `<button role="tab" aria-selected="${tab === k}" class="notif-tab ${tab === k ? 'on' : ''}" data-tab="${k}">
-      <span class="notif-tab-ilus">${ilus(i)}${nuevas(k) ? `<span class="notif-punto" aria-label="${nuevas(k)} nuevas"></span>` : ''}</span><span>${t}</span></button>`).join('')}
+  <div class="barra-vista"><h1 style="padding-left:12px">Actividad</h1>
+    <div class="barra-acc"><button class="btn-ico" data-actualizar aria-label="Actualizar avisos">${ico('actualizar')}</button></div></div>
+  <div class="seg-tabs" role="tablist" aria-label="Tipo de aviso">
+    ${TABS.map(([k, t]) => `<button role="tab" id="tab-${k}" aria-controls="panel-act" aria-selected="${tab === k}" class="seg-tab" data-tab="${k}">${t}${nuevas(k) ? `<span class="punto" aria-hidden="true"></span><span class="sr">, ${nuevas(k)} ${nuevas(k) === 1 ? 'nuevo' : 'nuevos'}</span>` : ''}</button>`).join('')}
   </div>
-  ${sinRed ? `<div class="nota nota-aviso" role="status">${ico('info')}<span>No pudimos actualizar las notificaciones. Revisá tu conexión y volvé a abrir esta pantalla.</span></div>` : ''}
-  ${tab === 'ventas' && !ctx.usuario ? vacio('Ingresá para ver tus ventas', 'Con tu cuenta te avisamos cuando alguien consulta por tus publicaciones.', '<a class="btn btn-pri" href="#ingresar">Ingresar</a>')
+  <div id="panel-act" role="tabpanel" aria-labelledby="tab-${tab}">
+  ${sinRed ? `<div class="nota nota-aviso" role="status" style="margin:8px 16px">${ico('info')}<span>No pudimos actualizar los avisos. Revisá tu conexión e intentá de nuevo.</span></div>` : ''}
+  ${!ctx.usuario && (tab === 'ventas' || tab === 'compras') ? `<div class="pad">${vacio('Ingresá para ver tu actividad', 'Con tu cuenta te avisamos ofertas, consultas y novedades de tus favoritos.', '<a class="btn btn-pri" href="#ingresar">Ingresar</a>', 'usuario')}</div>`
     : n[tab].length ? `<ul class="notif-lista">${n[tab].map((x) => {
       const f = x.pub && srcSeguro(x.pub.fotos && x.pub.fotos[0]);
-      return `<li><a class="notif ${!x.propia && x.at > desde ? 'nueva' : ''}" href="${esc(x.link)}" ${x.externo ? 'target="_blank" rel="noopener"' : ''}>
-        <span class="notif-img">${f ? `<img src="${f}" alt="">` : ilus(x.ilus || 'campana')}</span>
-        <span class="notif-txt"><span class="notif-fila"><strong>${esc(x.titulo)}</strong><small>${x.at ? hace(x.at) : ''}</small></span><span>${esc(x.texto)}</span></span>
+      const nueva = !x.propia && x.at > desde;
+      return `<li><a class="notif ${nueva ? 'nueva' : ''}" href="${esc(x.link)}" ${x.externo ? 'target="_blank" rel="noopener"' : ''}>
+        <span class="notif-ico">${f ? `<img src="${f}" alt="">` : ico(hay(x.ilus) ? x.ilus : 'campana')}</span>
+        <span class="notif-txt"><span class="notif-fila"><strong>${esc(x.titulo)}</strong><small>${x.at ? hace(x.at) : ''}</small></span><span>${esc(x.texto)}</span>
+          ${nueva ? '<span class="nuevo-txt">Nuevo</span>' : ''}</span>
       </a></li>`;
     }).join('')}</ul>`
-    : vacio(...VACIOS[tab])}
-  ${recos.length ? `<section class="seccion"><div class="titulo-centro"><span></span><h2>También podrían gustarte</h2><span></span></div>${grilla(recos)}</section>` : ''}`;
+    : `<div class="pad">${vacio(...VACIOS[tab])}</div>`}
+  </div>
+  ${recos.length ? `<section class="seccion"><div class="seccion-cab"><h2>También podrían gustarte</h2></div>${grilla(recos)}</section>` : ''}`;
 
-  root.querySelector('[data-atras]').onclick = () => { if (history.length > 1) history.back(); else ctx.ir('inicio'); };
-  root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; vista(root, { ...r, primera: false }, ctx); });
+  root.querySelector('[data-actualizar]').onclick = () => { ctx.avisarActividad(); setTimeout(() => vista(root, { ...r, primera: false }, ctx), 400); };
+  root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; vista(root, { ...r, primera: false }, ctx).then(() => root.querySelector(`[data-tab="${tab}"]`)?.focus()); });
   // Solo se marca como leído lo que realmente se pudo mostrar.
   if (!sinRed) { marcarVistas(uid); ctx.actualizarCampana(0); }
 }

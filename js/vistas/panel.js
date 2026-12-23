@@ -4,6 +4,7 @@ import { ico } from '../lib/iconos.js';
 import { toast, confirmar } from '../lib/dom.js';
 import { linkGestion } from '../config.js';
 import { chipEstado, foto, vacio } from './componentes.js';
+import { obtener } from '../lib/campana.js';
 
 let filtro = 'disponible';
 
@@ -23,22 +24,26 @@ export async function vista(root, r, ctx) {
   if (r.nombre === 'mis-productos') return lista(root, ctx, mias, n);
   const preguntar = mias.filter((p) => p.disponibilidad === 'disponible' && p._nuevas > 0).sort((a, b) => b._nuevas - a._nuevas);
 
-  const totalConsultas = Object.values(rec).reduce((a, c) => a + (c.total || 0), 0);
+  // Oportunidades: salen de lo mismo que usa la campanita (guardado unos minutos), sin consultas nuevas.
+  let ops = [];
+  try { const n = await obtener(ctx); ops = (n.ventas || []).filter((x) => String(x.id).startsWith('sol-') && !x.propia); } catch { /* sin conexión: no se muestra */ }
+  if (!root.isConnected || location.hash !== '#panel') return;
+  const activas = mias.filter((p) => p.disponibilidad === 'disponible').sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  const nombre = esc((t && t.nombre) || u.nombre.split(' ')[0] || 'vendedor');
+
   root.innerHTML = `
-  <div class="panel-cab2">
-    <h1>Mi Panel</h1>
-    <p class="txt-sec">Gestioná tus productos y tu tienda.</p>
-  </div>
+  <div class="barra-vista"><a class="btn-ico" href="#cuenta" aria-label="Volver a Cuenta">${ico('atras')}</a><h1>Mi negocio</h1>
+    <div class="barra-acc"><a class="btn-ico" href="#mi-tienda" aria-label="Datos de mi tienda">${ico('tienda')}</a></div></div>
+  <div class="negocio-cab"><h2 class="tienda-nombre">Hola, ${nombre}</h2>
+    <p class="stats-sub">${n.disponible} ${n.disponible === 1 ? 'publicación activa' : 'publicaciones activas'} · ${n.pausada} ${n.pausada === 1 ? 'pausada' : 'pausadas'} · ${n.vendida} ${n.vendida === 1 ? 'vendida' : 'vendidas'}</p></div>
   ${ctx.d.modo === 'local' ? `<div class="nota nota-aviso">${ico('info')}<span>Perfil de prueba: lo que cargues queda solo en este navegador.</span></div>` : ''}
 
-  <div class="stats">
-    <a class="stat" href="#mis-productos" data-f="disponible"><span class="stat-ico st-az">${ico('caja')}</span><strong>${mias.length}</strong><span>${mias.length === 1 ? 'Producto' : 'Productos'}</span></a>
-    <a class="stat" href="#mi-tienda"><span class="stat-ico st-am">${ico('tienda')}</span><strong>${t ? 1 : 0}</strong><span>Tienda</span></a>
-    <a class="stat" href="#notificaciones"><span class="stat-ico st-ce">${ico('chat')}</span><strong>${totalConsultas}</strong><span>Consultas</span></a>
-  </div>
-  <p class="stats-sub">${n.disponible} activas · ${n.pausada} pausadas · ${n.vendida} vendidas</p>
+  <a class="oport" href="#oportunidades">${ico('chat')}<span><strong>${ops.length ? `${ops.length} ${ops.length === 1 ? 'oportunidad nueva' : 'oportunidades nuevas'}` : 'Oportunidades de venta'}</strong><small>${ops.length ? 'Ver oportunidades' : 'Ver qué buscan cerca tuyo'}</small></span>${ico('derecha', 'chev')}</a>
 
-  ${preguntar.length ? `<section class="vendiste" aria-label="Consultas recibidas">
+  ${ops.length ? `<section class="seccion"><div class="seccion-cab"><h2>Solicitudes de compradores</h2>${ops.length > 2 ? '<a href="#oportunidades">Ver todas</a>' : ''}</div>
+    <div class="sol-lista" style="padding:0">${ops.slice(0, 2).map((x) => `<div class="solic-item"><span><strong>${esc(x.texto.split(' · ')[0])}</strong>${esc(x.texto.split(' · ').slice(1).join(' · '))} · ${esc(hace(x.at))}</span><a class="btn btn-sec btn-chico" href="#oportunidades">Responder</a></div>`).join('')}</div></section>` : ''}
+
+  ${preguntar.length ? `<section class="seccion"><div class="seccion-cab"><h2>Te consultaron</h2></div><div class="vendiste">
     ${preguntar.map((p) => `<div class="vendiste-item">
       <a class="mi-foto" href="#producto-${esc(p.id)}" aria-hidden="true" tabindex="-1">${foto(p)}</a>
       <div class="vendiste-txt">
@@ -50,22 +55,33 @@ export async function vista(root, r, ctx) {
         <button class="btn btn-sec btn-chico" data-resp="no" data-id="${esc(p.id)}">Todavía no</button>
         <button class="btn btn-sec btn-chico" data-resp="pausada" data-id="${esc(p.id)}">Ya no lo tengo</button>
       </div></div>`).join('')}
-  </section>` : ''}
+  </div></section>` : ''}
 
-  <a class="btn btn-amarillo ancho btn-grande" href="#publicar">${ico('mas')} Crear publicación</a>
+  <section class="seccion"><div class="seccion-cab"><h2>Mis publicaciones</h2>${mias.length ? '<a href="#mis-productos" data-f="disponible">Ver todo</a>' : ''}</div>
+    ${activas.length ? `<ul class="mini-lista">${activas.slice(0, 4).map((p) => `<li class="mini-item">
+        <a class="mini-foto" href="#producto-${esc(p.id)}" tabindex="-1" aria-hidden="true">${foto(p)}</a>
+        <span class="mini-txt"><a href="#producto-${esc(p.id)}">${esc(p.titulo)}</a><span class="precio-chico">${fmtPrecio(p.precio)}</span>
+          <span>${p.stock ? `Stock: ${esc(p.stock)}` : 'Stock sin cargar'}${p._consultas ? ` · ${p._consultas} ${p._consultas === 1 ? 'consulta' : 'consultas'}` : ''}</span></span>
+        <a class="btn-ico-texto" href="#editar-${esc(p.id)}" aria-label="Editar ${esc(p.titulo)}">${ico('editar')}</a></li>`).join('')}</ul>`
+    : `<div class="bloque"><h3>Cómo vender en Pekeron</h3><ol class="como-funciona">
+        <li>Publicá tu producto gratis, con fotos, precio y zona.</li>
+        <li>Los compradores te escriben directo por WhatsApp. Sin comisiones.</li>
+        <li>Respondé solicitudes de gente que busca lo que vendés.</li></ol>
+        <p class="txt-sec">No necesitás Pekeron Gestión para vender.</p></div>`}
+  </section>
 
-  <div class="menu-lista menu-panel">
-    <a href="#oportunidades"><span class="mp-ico">${ico('campana')}</span><span><strong>Oportunidades de venta</strong><small>Respondé a compradores de tu zona</small></span>${ico('derecha', 'chev')}</a>
-    <a href="#mis-productos" data-f="disponible"><span class="mp-ico">${ico('caja')}</span><span><strong>Mis productos</strong><small>Ver, editar y gestionar</small></span>${ico('derecha', 'chev')}</a>
-    <a href="#mi-tienda"><span class="mp-ico">${ico('tienda')}</span><span><strong>Mi tienda</strong><small>${t ? esc(t.nombre) + ' · personalizá tu tienda' : 'Todavía no la creaste'}</small></span>${ico('derecha', 'chev')}</a>
-    ${t ? `<a href="#tienda-${esc(t.slug)}"><span class="mp-ico">${ico('compartir')}</span><span><strong>Ver mi tienda como cliente</strong><small>Lo que ven los compradores</small></span>${ico('derecha', 'chev')}</a>` : ''}
-    <a href="#notificaciones"><span class="mp-ico">${ico('chat')}</span><span><strong>Consultas y favoritos</strong><small>Quién te consultó y productos guardados</small></span>${ico('derecha', 'chev')}</a>
+  <div class="menu-lista" style="margin-top:24px">
+    <a href="#mis-productos" data-f="disponible"><span class="mp-ico">${ico('caja')}</span><span><strong>Todas mis publicaciones</strong><small>Editar, pausar o marcar vendido</small></span>${ico('derecha', 'chev')}</a>
+    <a href="#mi-tienda"><span class="mp-ico">${ico('tienda')}</span><span><strong>Mi tienda</strong><small>${t ? esc(t.nombre) + ' · portada, logo y datos' : 'Todavía no la creaste'}</small></span>${ico('derecha', 'chev')}</a>
+    ${t ? `<a href="#tienda-${esc(t.slug)}"><span class="mp-ico">${ico('ojo')}</span><span><strong>Ver mi tienda como cliente</strong><small>Lo que ven los compradores</small></span>${ico('derecha', 'chev')}</a>` : ''}
     <a href="#perfil"><span class="mp-ico">${ico('usuario')}</span><span><strong>Perfil</strong><small>Nombre, WhatsApp y ubicación</small></span>${ico('derecha', 'chev')}</a>
     <button data-salir><span class="mp-ico">${ico('salir')}</span><span><strong>Salir</strong><small>${ctx.d.modo === 'local' ? 'El perfil de prueba queda guardado en este navegador' : 'Cerrar sesión en este dispositivo'}</small></span></button>
   </div>
 
   ${u.tipo === 'comercio' ? `<a class="gestion-card" href="${esc(linkGestion)}" rel="noopener">
-    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Probá Pekeron Gestión: caja, stock y fiado desde el celular.</span></a>` : ''}`;
+    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Pekeron Gestión es opcional: caja, stock y fiado desde el celular.</span></a>` : ''}
+
+  <div class="barra-accion"><a class="btn btn-pri btn-grande" href="#publicar">${ico('mas')} Publicar producto</a></div>`;
 
   root.querySelectorAll('[data-f]').forEach((a) => a.addEventListener('click', () => { filtro = a.dataset.f; }));
   root.querySelector('[data-salir]').onclick = async () => { await ctx.d.auth.salir(); ctx.ir('inicio'); };
@@ -85,8 +101,8 @@ function lista(root, ctx, mias, n) {
   const tabs = [['disponible', 'Activas'], ['pausada', 'Pausadas'], ['vendida', 'Vendidas']];
   const l = mias.filter((p) => p.disponibilidad === filtro).sort((a, b) => b.actualizado - a.actualizado);
   root.innerHTML = `
-  <div class="barra-vista"><a class="btn-ico" href="#panel" aria-label="Volver al panel">${ico('atras')}</a><h1>Mis productos</h1>
-    <a class="btn btn-pri btn-chico" href="#publicar">${ico('mas')} Publicar</a></div>
+  <div class="barra-vista"><a class="btn-ico" href="#panel" aria-label="Volver a Mi negocio">${ico('atras')}</a><h1>Mis publicaciones</h1>
+    <div class="barra-acc"><a class="btn btn-pri btn-chico" href="#publicar">${ico('mas')} Publicar</a></div></div>
   <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${filtro === k}" class="tab ${filtro === k ? 'on' : ''}" data-tab="${k}">${t} <span>${n[k] || 0}</span></button>`).join('')}</div>
   ${l.length ? `<ul class="mis-lista">${l.map((p) => `<li class="mi-item">
       <a class="mi-foto" href="#producto-${esc(p.id)}" aria-label="Ver ${esc(p.titulo)}">${foto(p)}</a>

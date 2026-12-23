@@ -6,7 +6,7 @@ import { esc, waNumero } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
 import { toast, cargandoBtn } from '../lib/dom.js';
 import { camposUbicacion, enlazarUbicacion } from './zona.js';
-import { lugarCartel } from './componentes.js';
+import { lugarCartel, atras } from './componentes.js';
 import { cartelCupo } from '../lib/fundadores.js';
 
 const avisoLocal = `<div class="nota nota-aviso">${ico('info')}<span><b>Modo prueba, sin cuentas reales.</b> Todavía no está conectado el servidor,
@@ -55,19 +55,24 @@ function destino(ctx) { const v = ctx.volverA; ctx.volverA = ''; return v || 'pa
 function bienvenida(root, ctx) {
   const local = ctx.d.modo === 'local';
   root.innerHTML = `<div class="bienvenida">
-    <img class="bv-logo" src="icons/logo-vertical.png" alt="Pekeron" width="240" height="182">
-    <h1>¡Bienvenido!</h1>
-    <p class="txt-sec">Ingresá o creá tu cuenta para empezar a usar Pekeron.</p>
+    <img class="bv-logo" src="icons/logo-pekeron-azul.png" alt="Pekeron" width="200" height="49">
+    <h1>Ingresá para seguir</h1>
+    <p class="txt-sec">Para publicar, pedir lo que necesitás y ver tu actividad hace falta una cuenta. Es gratis.</p>
     ${local ? avisoLocal : ''}
     <div class="bv-btns">
-      <a class="btn btn-amarillo ancho btn-grande" href="#ingresar">Iniciar sesión</a>
-      <a class="btn btn-borde ancho btn-grande" href="#registrarse">Crear cuenta</a>
+      <a class="btn btn-pri ancho btn-grande" href="#ingresar">Iniciar sesión</a>
+      <a class="btn btn-sec ancho btn-grande" href="#registrarse">Crear cuenta</a>
       ${bloqueGoogle(ctx)}
+      <button class="btn-link" type="button" data-seguir>Seguir explorando sin cuenta</button>
     </div>
-    <div class="bv-ola" aria-hidden="true"></div>
-    <p class="bv-pie">${ico('corazon')} Más oportunidades para tu negocio</p>
+    <ul class="bv-ventajas">
+      <li>${ico('etiqueta')} Vender es gratis y sin comisiones</li>
+      <li>${ico('megafono')} Pedí lo que no encontrás y recibí ofertas</li>
+      <li>${ico('corazon')} Guardá favoritos en todos tus dispositivos</li>
+    </ul>
   </div>`;
   enlazarGoogle(root, ctx);
+  root.querySelector('[data-seguir]').onclick = () => { ctx.volverA = ''; atras(ctx, 'inicio'); };
 }
 
 // ---------- ¿Cómo querés usar Pekeron? ----------
@@ -121,7 +126,7 @@ async function ingreso(root, ctx) {
       <div class="campo"><label for="c-email">Correo</label><input id="c-email" name="email" type="email" required autocomplete="email" inputmode="email"></div>
       <div class="campo"><label for="c-clave">Contraseña</label><input id="c-clave" name="clave" type="password" required autocomplete="current-password" minlength="6"></div>
       <p class="error" data-err role="alert"></p>
-      <button class="btn btn-amarillo ancho btn-grande" type="submit">Iniciar sesión</button>
+      <button class="btn btn-pri ancho btn-grande" type="submit">Iniciar sesión</button>
       <button class="btn-link" type="button" data-olvide>Me olvidé la contraseña</button>
     </form>
     ${bloqueGoogle(ctx)}
@@ -165,7 +170,7 @@ function registro(root, ctx, tipo, completar) {
         <small class="ayuda">Con código de área, sin 0 ni 15. Los compradores te escriben acá.</small></div>
       ${camposUbicacion(ctx.zona)}
       <p class="error" data-err role="alert"></p>
-      <button class="btn btn-amarillo ancho btn-grande" type="submit">${completar ? 'Terminar' : local ? 'Crear perfil y entrar' : 'Crear cuenta'}</button>
+      <button class="btn btn-pri ancho btn-grande" type="submit">${completar ? 'Terminar' : local ? 'Crear perfil y entrar' : 'Crear cuenta'}</button>
     </form>
     ${completar ? '' : bloqueGoogle(ctx)}
     ${completar ? '' : `<p class="centro">¿Ya ${local ? 'creaste un perfil' : 'tenés cuenta'}? <a href="#ingresar">Iniciar sesión</a></p>`}

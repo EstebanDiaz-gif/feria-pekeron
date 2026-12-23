@@ -556,7 +556,7 @@ legend { margin-bottom: 8px; padding: 0; }
 .menu-lista > a:hover, .menu-lista > button:hover { background: var(--cielo-2); text-decoration: none; }
 .menu-lista > * > .ico:first-child, .mp-ico { color: var(--azul); }
 .mp-ico { flex: 0 0 auto; display: flex; }
-.menu-lista span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.menu-lista > * > span:not(.mp-ico) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .menu-lista strong { color: var(--marino); font-size: 15px; }
 .menu-lista small { color: var(--sec); font-size: 13px; }
 .menu-lista .num-badge { position: static; }
@@ -792,3 +792,10 @@ body.app-instalada [data-instalar] { display: none !important; }
 .tienda-portada:empty { height: 56px; }
 .detalle-info > .barra-accion { margin-left: calc(-1 * var(--margen)); margin-right: calc(-1 * var(--margen)); }
 @media (min-width: 900px) { .detalle-info > .barra-accion { margin: 8px 0 0; } }
+/* Formularios largos (publicar, mi tienda, perfil) */
+.app > .form { padding: 12px var(--margen) 0; max-width: 720px; margin: 0 auto; }
+.app > .pasos-pub { max-width: 720px; margin: 16px auto 4px; }
+.app > .txt-sec.pad { padding-top: 12px; }
+.app > .form > .barra-accion { margin-left: calc(-1 * var(--margen)); margin-right: calc(-1 * var(--margen)); flex-direction: row; }
+.app > .form > .barra-accion .btn { width: auto; flex: 1; }
+.app > .form > .barra-accion [data-anterior] { flex: 0 0 auto; }

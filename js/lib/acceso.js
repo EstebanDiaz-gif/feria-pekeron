@@ -3,12 +3,12 @@
 // y después vuelve a la misma pantalla con el botón resaltado para que escriba (el navegador no deja abrir
 // WhatsApp solo, sin un toque de la persona).
 import { hoja } from './dom.js';
-import { ilus } from './ilustraciones.js';
+import { ico } from './iconos.js';
 
 export function pedirCuenta(ctx, { vendedor = '' } = {}) {
   const { el, cerrar } = hoja(`<div class="acceso">
-      <div class="acceso-ilus">${ilus('chat')}</div>
-      <h2>Creá tu cuenta para escribirle${vendedor ? ' a ' + escTxt(vendedor) : ' al vendedor'}</h2>
+      <div class="acceso-ico">${ico('chat')}</div>
+      <h2>Creá tu cuenta para consultarle${vendedor ? ' a ' + escTxt(vendedor) : ' al vendedor'}</h2>
       <p class="txt-sec">Es gratis y te lleva un minuto. Así los vendedores saben quién consulta, y vos tenés tus consultas
         y favoritos guardados.</p>
       <button class="btn btn-pri ancho" data-ir="registrarse">Crear cuenta gratis</button>

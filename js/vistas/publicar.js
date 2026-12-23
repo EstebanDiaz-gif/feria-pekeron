@@ -26,7 +26,7 @@ export async function vista(root, r, ctx) {
   const sinWa = !u.whatsapp;
 
   root.innerHTML = `
-  <div class="barra-vista"><a class="btn-ico" href="${p ? '#mis-productos' : '#panel'}" aria-label="Volver">${ico('atras')}</a><h1>${p ? 'Editar publicación' : 'Crear publicación'}</h1></div>
+  <div class="barra-vista"><a class="btn-ico" href="${p ? '#mis-productos' : '#panel'}" aria-label="Volver">${ico('atras')}</a><h1>${p ? 'Editar publicación' : 'Vender un producto'}</h1></div>
   ${sinWa ? `<div class="nota nota-aviso">${ico('info')}<span>No cargaste tu WhatsApp: los compradores no van a poder escribirte. <a href="#perfil">Cargalo en tu perfil</a>.</span></div>` : ''}
   <ol class="pasos-pub" data-pasos>
     ${PASOS.map((n, i) => `<li data-ir-paso="${i + 1}"><span class="pp-num">${i + 1}</span><span>${n}</span></li>`).join('')}
@@ -97,7 +97,7 @@ export async function vista(root, r, ctx) {
     <p class="error" data-err role="alert"></p>
     <div class="barra-accion barra-form">
       <button class="btn btn-sec" type="button" data-anterior hidden>${ico('atras')} Atrás</button>
-      <button class="btn btn-amarillo ancho btn-grande" type="submit" data-siguiente>Siguiente ${ico('derecha')}</button>
+      <button class="btn btn-pri ancho btn-grande" type="submit" data-siguiente>Siguiente ${ico('derecha')}</button>
     </div>
   </form>`;
 
@@ -175,7 +175,7 @@ export async function vista(root, r, ctx) {
     });
     btnAnt.hidden = paso === 1;
     btnSig.innerHTML = paso < 4 ? `Siguiente ${ico('derecha')}` : (p ? 'Guardar cambios' : 'Publicar gratis');
-    btnSig.classList.toggle('btn-amarillo', paso < 4); btnSig.classList.toggle('btn-pri', paso === 4);
+    // Mismo botón azul en todos los pasos; cambia el texto.
     if (paso === 4) pintarResumen();
     window.scrollTo(0, 0);
   }
