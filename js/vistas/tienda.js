@@ -12,6 +12,8 @@ export async function vista(root, r, ctx) {
   const prods = await ctx.d.listar({ tienda: t.slug });
   const mia = ctx.usuario && ctx.usuario.uid === t.uid;
   const portada = srcSeguro(t.portada);
+  // Sin portada cargada: se arma con las fotos de sus productos (datos reales de la tienda).
+  const mosaico = prods.map((p) => srcSeguro(p.fotos && p.fotos[0])).filter(Boolean).slice(0, 3);
   const url = location.href.split('#')[0] + '#tienda-' + t.slug;
   const wa = waLink(t.whatsapp, `Hola ${t.nombre}! Vi tu tienda en Pekeron.`);
   const ig = String(t.instagram || '').replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '');
@@ -20,7 +22,9 @@ export async function vista(root, r, ctx) {
   root.innerHTML = `
     <div class="barra-vista"><button class="btn-ico" data-atras aria-label="Volver">${ico('atras')}</button><h1>${esc(t.nombre)}</h1>
       <div class="barra-acc"><button class="btn-ico" data-link aria-label="Compartir tienda">${ico('compartir')}</button></div></div>
-    <div class="tienda-portada">${portada ? `<img src="${portada}" alt="">` : ''}</div>
+    ${portada ? `<div class="tienda-portada"><img src="${portada}" alt=""></div>`
+      : mosaico.length ? `<div class="tienda-portada mosaico n${mosaico.length}" aria-hidden="true">${mosaico.map((f) => `<img src="${f}" alt="">`).join('')}</div>`
+      : '<div class="tienda-portada"></div>'}
     <div class="tienda-cab">
       ${avatar(t, 'avatar-xl')}
       <h2 class="tienda-nombre">${esc(t.nombre)}</h2>

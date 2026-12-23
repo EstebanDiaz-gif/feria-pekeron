@@ -1,10 +1,11 @@
-// Actividad (campanita): avisos agrupados en Compras / Ventas / Tiendas / Novedades + "También podrían gustarte".
+// Actividad (campanita): solo avisos, agrupados en Compras / Ventas / Tiendas / Novedades.
+// Las recomendaciones comerciales viven en el Inicio ("Según lo que miraste"), no acá.
 // Usa lo mismo que la campanita (lib/campana.js): una consulta a la vez y guardada unos minutos por cuenta.
 import { esc, srcSeguro, hace } from '../lib/util.js';
 import { ico, hay } from '../lib/iconos.js';
 import { ultimaVista, marcarVistas } from '../datos/notificaciones.js';
 import { obtener } from '../lib/campana.js';
-import { grilla, vacio } from './componentes.js';
+import { vacio } from './componentes.js';
 
 const TABS = [
   ['compras', 'Compras'], ['ventas', 'Ventas'], ['tiendas', 'Tiendas'], ['destacadas', 'Novedades'],
@@ -28,7 +29,6 @@ export async function vista(root, r, ctx) {
   const nuevas = (k) => n[k].filter((x) => !x.propia && x.at > desde).length;
   // Al entrar: la primera pestaña con avisos nuevos; si no hay, la primera con algo.
   if (r.primera !== false) tab = (TABS.find(([k]) => nuevas(k)) || TABS.find(([k]) => n[k].length) || TABS[0])[0];
-  const recos = await recomendados(ctx).catch(() => []);
   if (!root.isConnected) return;
 
   root.innerHTML = `
@@ -51,26 +51,10 @@ export async function vista(root, r, ctx) {
     }).join('')}</ul>`
     : `<div class="pad">${vacio(...VACIOS[tab])}</div>`}
   </div>
-  ${recos.length ? `<section class="seccion"><div class="seccion-cab"><h2>También podrían gustarte</h2></div>${grilla(recos)}</section>` : ''}`;
+  `;
 
   root.querySelector('[data-actualizar]').onclick = () => { ctx.avisarActividad(); setTimeout(() => vista(root, { ...r, primera: false }, ctx), 400); };
   root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; vista(root, { ...r, primera: false }, ctx).then(() => root.querySelector(`[data-tab="${tab}"]`)?.focus()); });
   // Solo se marca como leído lo que realmente se pudo mostrar.
   if (!sinRed) { marcarVistas(uid); ctx.actualizarCampana(0); }
-}
-
-// Recomendados: de las categorías que la persona estuvo mirando; si no hay, lo más nuevo.
-async function recomendados(ctx) {
-  const vistos = ctx.d.vistos().slice(0, 6);
-  const cats = {};
-  for (const v of vistos) {
-    const p = await ctx.d.publicacion(v.id).catch(() => null);
-    if (p && p.categoria) cats[p.categoria] = (cats[p.categoria] || 0) + 1;
-  }
-  const top = Object.entries(cats).sort((a, b) => b[1] - a[1])[0];
-  const ya = new Set(vistos.map((v) => v.id));
-  let l = top ? await ctx.d.listar({ categoria: top[0], limite: 12 }) : [];
-  l = l.filter((p) => !ya.has(p.id));
-  if (l.length < 4) l = [...l, ...(await ctx.d.listar({ limite: 12 })).filter((p) => !ya.has(p.id) && !l.some((x) => x.id === p.id))];
-  return l.slice(0, 8);
 }

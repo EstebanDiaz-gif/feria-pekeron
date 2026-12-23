@@ -7,7 +7,7 @@ function escribir(k, v) { try { localStorage.setItem(pref + k, JSON.stringify(v.
 export const lista = (k) => leer(k).sort((a, b) => b.at - a.at);
 export function poner(k, p) {
   const v = leer(k).filter((x) => x.id !== p.id);
-  v.unshift({ id: p.id, titulo: p.titulo || '', precio: p.precio || 0, at: Date.now() });
+  v.unshift({ id: p.id, titulo: p.titulo || '', precio: p.precio || 0, categoria: p.categoria || '', at: Date.now() });
   escribir(k, v);
 }
 export function quitar(k, id) { escribir(k, leer(k).filter((x) => x.id !== id)); }

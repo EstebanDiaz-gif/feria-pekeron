@@ -54,7 +54,8 @@ export async function vista(root, r, ctx) {
       ${cat.subs.map((s) => `<button class="chip chip-sub" data-sub="${esc(s)}" aria-pressed="${est.sub === s}">${esc(s)}</button>`).join('')}</div>` : ''}
     <div class="chips" data-activos role="group" aria-label="Filtros aplicados" hidden></div>
   </div>
-  <div data-res aria-live="polite"><div class="cargando">Buscando…</div></div>`;
+  <div class="buscar-cuerpo"><aside class="filtros-lado" data-lado aria-label="Filtros"></aside>
+  <div data-res aria-live="polite"><div class="cargando">Buscando…</div></div></div>`;
 
   const f = root.querySelector('[data-f]'), input = f.q, limpiarQ = root.querySelector('[data-limpiar-q]');
   // Busca al terminar de escribir (no en cada tecla) o al tocar "buscar" en el teclado.
@@ -99,38 +100,57 @@ export async function vista(root, r, ctx) {
     });
   }
 
-  function abrirFiltros() {
+  // El mismo formulario sirve para la hoja (celular) y para la columna lateral (compu).
+  function htmlFiltros(pre, conAcciones) {
     const conTalle = cat && cat.variantes;
-    const { el, cerrar } = hoja(`<form class="form filtros-hoja" data-ff>
+    return `<form class="form filtros-hoja" data-ff="${pre}">
       <fieldset class="segmento"><legend>Condición</legend>
         ${[['', 'Todos'], ['nuevo', 'Nuevo'], ['usado', 'Usado']].map(([v, t]) => `<label><input type="radio" name="estado" value="${v}" ${est.estado === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
       </fieldset>
       <fieldset><legend>Precio (ARS)</legend><div class="dos-col">
-        <div class="campo"><label for="fi-min" class="sr">Mínimo</label><div class="con-prefijo"><span>$</span><input id="fi-min" name="min" type="number" inputmode="numeric" min="0" step="1" placeholder="Mínimo" value="${esc(est.min)}"></div></div>
-        <div class="campo"><label for="fi-max" class="sr">Máximo</label><div class="con-prefijo"><span>$</span><input id="fi-max" name="max" type="number" inputmode="numeric" min="0" step="1" placeholder="Máximo" value="${esc(est.max)}"></div></div>
+        <div class="campo"><label for="${pre}-min" class="sr">Mínimo</label><div class="con-prefijo"><span>$</span><input id="${pre}-min" name="min" type="number" inputmode="numeric" min="0" step="1" placeholder="Mínimo" value="${esc(est.min)}"></div></div>
+        <div class="campo"><label for="${pre}-max" class="sr">Máximo</label><div class="con-prefijo"><span>$</span><input id="${pre}-max" name="max" type="number" inputmode="numeric" min="0" step="1" placeholder="Máximo" value="${esc(est.max)}"></div></div>
       </div></fieldset>
-      ${conTalle ? `<div class="campo"><label for="fi-talle">Talle</label><input id="fi-talle" name="talle" maxlength="10" placeholder="Ej.: 39 o M" value="${esc(est.talle)}"><small class="ayuda">Muestra productos que tienen ese talle cargado.</small></div>` : ''}
-      ${lugar ? `<label class="interruptor"><span><strong>Solo en ${esc(lugar)}</strong><small>La zona que elegiste arriba.</small></span><input type="checkbox" role="switch" name="zona" ${est.zona ? 'checked' : ''}></label>` : ''}
-      <div class="campo"><label for="fi-orden">Ordenar por</label><select id="fi-orden" name="orden">${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${conTalle ? `<div class="campo"><label for="${pre}-talle">Talle</label><input id="${pre}-talle" name="talle" maxlength="10" placeholder="Ej.: 39 o M" value="${esc(est.talle)}"><small class="ayuda">Productos que tienen ese talle cargado.</small></div>` : ''}
+      ${lugar ? `<label class="interruptor"><span><strong>Solo en ${esc(lugar)}</strong><small>La zona que elegiste.</small></span><input type="checkbox" role="switch" name="zona" ${est.zona ? 'checked' : ''}></label>` : ''}
+      <div class="campo"><label for="${pre}-orden">Ordenar por</label><select id="${pre}-orden" name="orden">${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <p class="error" data-err role="alert"></p>
-      <div class="filtros-acc"><button class="btn btn-sec" type="button" data-limpiar>Limpiar</button><button class="btn btn-pri" type="submit">Ver resultados</button></div>
-    </form>`, { titulo: 'Filtros' });
+      ${conAcciones ? '<div class="filtros-acc"><button class="btn btn-sec" type="button" data-limpiar>Limpiar</button><button class="btn btn-pri" type="submit">Ver resultados</button></div>'
+        : '<button class="btn btn-sec" type="button" data-limpiar>Limpiar filtros</button><button class="sr" type="submit">Aplicar</button>'}
+    </form>`;
+  }
+  function aplicar(ff) {
+    const v = Object.fromEntries(new FormData(ff));
+    const min = v.min ? Math.max(0, Math.round(+v.min)) : '', max = v.max ? Math.max(0, Math.round(+v.max)) : '';
+    ff.querySelector('[data-err]').textContent = '';
+    if (min !== '' && max !== '' && min > max) { ff.querySelector('[data-err]').textContent = 'El mínimo no puede ser mayor que el máximo.'; return false; }
+    Object.assign(est, { estado: v.estado || '', min: min === '' ? '' : String(min), max: max === '' ? '' : String(max), talle: (v.talle || '').trim(), zona: !!v.zona, orden: v.orden || 'recientes' });
+    return true;
+  }
+  const limpiarTodo = () => Object.assign(est, { estado: '', min: '', max: '', talle: '', zona: false, orden: 'recientes' });
+  function abrirFiltros() {
+    const { el, cerrar } = hoja(htmlFiltros('fi', true), { titulo: 'Filtros' });
     const ff = el.querySelector('[data-ff]');
-    ff.querySelector('[data-limpiar]').onclick = () => { Object.assign(est, { estado: '', min: '', max: '', talle: '', zona: false, orden: 'recientes' }); cerrar(); resultados(); };
-    ff.onsubmit = (e) => {
-      e.preventDefault();
-      const v = Object.fromEntries(new FormData(ff));
-      const min = v.min ? Math.max(0, Math.round(+v.min)) : '', max = v.max ? Math.max(0, Math.round(+v.max)) : '';
-      if (min !== '' && max !== '' && min > max) { ff.querySelector('[data-err]').textContent = 'El mínimo no puede ser mayor que el máximo.'; return; }
-      Object.assign(est, { estado: v.estado || '', min: min === '' ? '' : String(min), max: max === '' ? '' : String(max), talle: (v.talle || '').trim(), zona: !!v.zona, orden: v.orden || 'recientes' });
-      cerrar(); resultados();
-    };
+    ff.querySelector('[data-limpiar]').onclick = () => { limpiarTodo(); cerrar(); resultados(); };
+    ff.onsubmit = (e) => { e.preventDefault(); if (aplicar(ff)) { cerrar(); resultados(); } };
+  }
+  // Columna lateral en la compu: aplica al momento (precio y talle al terminar de escribir).
+  const lado = root.querySelector('[data-lado]');
+  function pintarLado() {
+    lado.innerHTML = `<h2 class="lado-tit">Filtros</h2>${htmlFiltros('fl', false)}`;
+    const ff = lado.querySelector('[data-ff]');
+    let t2 = 0;
+    ff.addEventListener('change', () => { if (aplicar(ff)) resultados(false); });
+    ff.addEventListener('input', (e) => { if (e.target.type === 'number' || e.target.name === 'talle') { clearTimeout(t2); t2 = setTimeout(() => { if (aplicar(ff)) resultados(false); }, 600); } });
+    ff.onsubmit = (e) => { e.preventDefault(); if (aplicar(ff)) resultados(false); };
+    ff.querySelector('[data-limpiar]').onclick = () => { limpiarTodo(); resultados(); };
   }
 
   let turno = 0;
-  async function resultados() {
+  async function resultados(repintarLado = true) {
     const n = ++turno;
     pintarActivos();
+    if (repintarLado) pintarLado();
     const box = root.querySelector('[data-res]');
     const filtro = { q: est.q, categoria: est.categoria, sub: est.sub, estado: est.estado, orden: est.orden };
     if (est.zona) { if (ctx.zona.localidad) filtro.localidad = ctx.zona.localidad; else filtro.provincia = ctx.zona.provincia; }
@@ -139,7 +159,7 @@ export async function vista(root, r, ctx) {
     catch (e) {
       if (n !== turno) return;
       box.innerHTML = `<div class="vacio">${ico('actualizar', 'vacio-ico')}<strong>No pudimos buscar</strong><p>Revisá tu conexión e intentá de nuevo.</p><button class="btn btn-pri" data-otra>Reintentar</button></div>`;
-      box.querySelector('[data-otra]').onclick = resultados; return;
+      box.querySelector('[data-otra]').onclick = () => resultados(); return;
     }
     if (n !== turno || !box.isConnected) return;
     // Filtros que se aplican sobre lo que ya trajo la consulta (sin lecturas extra).

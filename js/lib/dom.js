@@ -5,9 +5,10 @@ import { ico } from './iconos.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-let tt = 0;
+let tt = 0, desde = 0;
 export function toast(texto, tipo = '') {
   const t = $('#toast');
+  desde = Date.now();
   t.textContent = texto;
   t.className = 'toast visible ' + tipo;
   clearTimeout(tt);
@@ -48,6 +49,13 @@ export function confirmar({ titulo, texto, si = 'Confirmar', peligro = false }) 
       <button class="btn ${peligro ? 'btn-peligro' : 'btn-pri'}" data-si>${esc(si)}</button></div>`, { titulo, alCerrar: () => ok(r) });
     el.querySelector('[data-si]').onclick = () => { r = true; cerrar(); };
   });
+}
+
+// Al cambiar de pantalla se oculta el aviso que venía de antes (si recién apareció, es el resultado
+// de la acción que llevó a esta pantalla y se deja ver).
+export function ocultarToastViejo(ms = 900) {
+  const t = $('#toast');
+  if (t && t.classList.contains('visible') && Date.now() - desde > ms) { clearTimeout(tt); t.className = 'toast'; }
 }
 
 export function cargandoBtn(btn, si, texto = 'Guardando…') {

@@ -14,15 +14,14 @@ export const enPantalla = new Map();
 export function tarjetaPub(p, { mostrarTienda = true } = {}) {
   enPantalla.set(String(p.id), p);
   const quien = mostrarTienda ? (p.tiendaNombre || '') : '';
-  const lugar = [quien, p.barrio || p.localidad || ''].filter(Boolean).join(' · ');
+  const lugar = p.barrio || p.localidad || '';
   return `<a class="tarjeta" href="#producto-${esc(p.id)}">
     <span class="tarjeta-foto">${foto(p)}
-      ${p.estado === 'usado' ? '<span class="sello">Usado</span>' : ''}
-      ${esFundador(p.uid) ? `<span class="sello sello-fund">${estrella()} Fundador</span>` : ''}</span>
+      <span class="sellos">${p.estado === 'usado' ? '<span class="sello">Usado</span>' : ''}${esFundador(p.uid) ? `<span class="sello sello-fund">${estrella()} Fundador</span>` : ''}</span></span>
     <span class="tarjeta-info">
       <span class="tarjeta-tit">${esc(p.titulo)}</span>
       <span class="precio">${fmtPrecio(p.precio)}</span>
-      ${lugar ? `<span class="tarjeta-lugar">${ico(quien ? 'tienda' : 'ubicacion')}<span>${esc(lugar)}</span></span>` : ''}
+      <span class="tarjeta-lugar">${ico(quien ? 'tienda' : 'ubicacion')}<span>${esc([quien, lugar].filter(Boolean).join(' · '))}</span></span>
     </span>
     <button class="tarjeta-fav" type="button" data-fav-card="${esc(p.id)}" aria-pressed="false" aria-label="Guardar ${esc(p.titulo)} en favoritos">${ico('corazon')}</button></a>`;
 }
@@ -49,8 +48,8 @@ export function vacio(titulo, texto, accion = '', icono = 'caja') {
   return `<div class="vacio">${ico(icono, 'vacio-ico')}<strong>${esc(titulo)}</strong><p>${esc(texto)}</p>${accion}</div>`;
 }
 
-export function seccion(titulo, cuerpo, extra = '') {
-  return `<section class="seccion"><div class="seccion-cab"><h2>${esc(titulo)}</h2>${extra}</div>${cuerpo}</section>`;
+export function seccion(titulo, cuerpo, extra = '', sub = '') {
+  return `<section class="seccion"><div class="seccion-cab"><div><h2>${esc(titulo)}</h2>${sub ? `<p class="seccion-sub">${sub}</p>` : ''}</div>${extra}</div>${cuerpo}</section>`;
 }
 
 export function chipEstado(p) {

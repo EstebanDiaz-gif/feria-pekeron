@@ -2,7 +2,7 @@
 // Rutas por "hash" simple (#inicio, #producto-abc123): funcionan en cualquier hosting estático, sin servidor.
 import { iniciarDatos } from './datos/index.js';
 import { zonaInicial } from './config.js';
-import { $, toast, hoja } from './lib/dom.js';
+import { $, toast, hoja, ocultarToastViejo } from './lib/dom.js';
 import { esc } from './lib/util.js';
 import { ico } from './lib/iconos.js';
 import { abrirInstalar, revisarInstalacion } from './lib/instalar.js';
@@ -196,6 +196,7 @@ let turno = 0;
 async function mostrar() {
   const n = ++turno;
   let { nombre, param } = leerRuta();
+  const rutaAntes = document.body.dataset.ruta;
   if (PRIVADAS.includes(nombre) && !ctx.usuario) {
     ctx.volverA = location.hash.replace(/^#/, '');
     nombre = 'entrar'; param = '';
@@ -208,6 +209,7 @@ async function mostrar() {
   document.body.classList.toggle('vista-limpia', nombre === 'entrar');
   document.body.classList.toggle('cab-oculta', nombre !== 'inicio');
   document.body.dataset.ruta = nombre;
+  if (rutaAntes && rutaAntes !== nombre) ocultarToastViejo();
   document.body.classList.toggle('sin-tabbar', SIN_TABBAR.includes(nombre));
   if (nombre === 'inicio') requestAnimationFrame(medirCabecera);
   const root = $('#app');
@@ -226,14 +228,26 @@ async function mostrar() {
   }
 }
 
-function avisoModo() {
+async function avisoModo() {
   const a = $('#aviso-modo');
-  if (ctx.d.modo === 'local') {
-    a.innerHTML = ctx.d.memoria
-      ? `${ico('info')}<span><b>Modo prueba:</b> este navegador no permite guardar datos, así que lo que cargues se borra al recargar la página.</span>`
-      : `${ico('info')}<span><b>Modo prueba:</b> lo que publiques se guarda solo en este navegador. Nadie más lo ve todavía.</span>`;
-    a.hidden = false;
-  }
+  if (ctx.d.modo !== 'local') return;
+  a.innerHTML = ctx.d.memoria
+    ? `${ico('info')}<span><b>Modo prueba:</b> este navegador no permite guardar datos, así que lo que cargues se borra al recargar la página.</span>`
+    : `${ico('info')}<span><b>Modo prueba:</b> lo que publiques se guarda solo en este navegador.</span>`;
+  a.hidden = false;
+  // Catálogo de demostración (fotos reales, solo en este navegador) para evaluar el diseño.
+  const Demo = await import('./datos/demo.js');
+  if (Demo.yaCargada() || ctx.d.memoria) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'aviso-btn'; b.textContent = 'Cargar productos de demostración';
+  a.append(b);
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Cargando…';
+    ctx.cargandoDemo = true;
+    try { const n = await Demo.cargarDemo(ctx.d); b.remove(); toast(`Listo: ${n} productos de demostración en 5 tiendas.`); }
+    catch (e) { toast(e.message, 'error'); b.disabled = false; b.textContent = 'Cargar productos de demostración'; }
+    finally { ctx.cargandoDemo = false; Campana.limpiar(); pintarCabecera(); mostrar(); }
+  };
 }
 
 async function arrancar() {
@@ -246,7 +260,10 @@ async function arrancar() {
   avisoModo();
   pintarCabecera();
   revisarInstalacion();
-  ctx.d.auth.alCambiar(() => { favIds = null; Campana.limpiar(); ctx.actualizarCampana(0); Fund.reclamar(ctx); pintarCabecera(); ctx.contarNotificaciones(); });
+  ctx.d.auth.alCambiar(() => {
+    if (ctx.cargandoDemo) return; // la carga de demostración cambia de perfil varias veces: sin efectos
+    favIds = null; Campana.limpiar(); ctx.actualizarCampana(0); Fund.reclamar(ctx); pintarCabecera(); ctx.contarNotificaciones();
+  });
   // Profundidad de navegación dentro de la app: "volver" usa el historial solo si hay a dónde volver adentro.
   let prof = (history.state && history.state.pk) || 0;
   if (!history.state) history.replaceState({ pk: 0 }, '');
