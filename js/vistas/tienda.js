@@ -13,7 +13,7 @@ export async function vista(root, r, ctx) {
   const mia = ctx.usuario && ctx.usuario.uid === t.uid;
   const portada = srcSeguro(t.portada);
   const url = location.href.split('#')[0] + '#tienda-' + t.slug;
-  const wa = waLink(t.whatsapp, `Hola ${t.nombre}! Vi tu tienda en Feria Pekerón.`);
+  const wa = waLink(t.whatsapp, `Hola ${t.nombre}! Vi tu tienda en Pekeron.`);
   const ig = String(t.instagram || '').replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '');
   const lugar = [t.direccion, t.localidad, t.provincia].filter(Boolean).join(', ');
 
@@ -26,7 +26,7 @@ export async function vista(root, r, ctx) {
       ${insignia(t.uid)}
       ${lugar ? `<p class="txt-sec">${ico('ubicacion')} ${esc(lugar)}</p>` : ''}
       ${t.descripcion ? `<p class="tienda-desc">${esc(t.descripcion)}</p>` : ''}
-      ${t.origen === 'gestion' ? `<span class="chip-tipo">${ico('check')} Tienda Pekerón</span>` : ''}
+      ${t.origen === 'gestion' ? `<span class="chip-tipo">${ico('check')} Usa Pekeron Gestión</span>` : ''}
       <div class="fila-btns">
         ${t.origen === 'gestion' && /^https:\/\/pekeronapp\.com\//.test(t.linkCatalogo || '') ? `<a class="btn btn-pri" href="${esc(t.linkCatalogo)}" target="_blank" rel="noopener">${ico('tienda')} Catálogo y pedidos</a>` : ''}
         ${wa ? `<a class="btn btn-wa" href="${esc(wa)}" target="_blank" rel="noopener">${ico('whatsapp')} WhatsApp</a>` : ''}

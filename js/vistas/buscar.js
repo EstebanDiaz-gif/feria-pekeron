@@ -24,7 +24,7 @@ export async function vista(root, r, ctx) {
   <div class="buscar-cab">
     <form class="buscador buscador-claro" role="search" data-f>
       ${ico('buscar')}
-      <input type="search" name="q" value="${esc(est.q)}" placeholder="Buscar en la Feria" aria-label="Buscar productos" autocomplete="off" enterkeyhint="search">
+      <input type="search" name="q" value="${esc(est.q)}" placeholder="¿Qué estás buscando?" aria-label="Buscar productos" autocomplete="off" enterkeyhint="search">
       <button class="btn btn-pri btn-chico" type="submit">Buscar</button>
     </form>
     <div class="chips" role="group" aria-label="Categoría">

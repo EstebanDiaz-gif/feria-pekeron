@@ -32,7 +32,7 @@ export async function vista(root, _r, ctx) {
 
   root.innerHTML = `
   <a class="ronda-solicitar" href="#solicitar">
-    <span class="ronda-cta-icon">${ico('chat')}</span><span><strong>¿No encontrás lo que buscás?</strong><small>Contanos qué necesitás y recibí ofertas de vendedores de tu zona.</small></span>${ico('derecha')}
+    <span class="ronda-cta-icon">${ico('chat')}</span><span><strong>¿No encontrás lo que buscás?</strong><small>Publicá lo que necesitás y los comercios de tu zona te ofrecen.</small></span>${ico('derecha')}
   </a>
   <section class="carrusel" aria-roledescription="carrusel" aria-label="Novedades">
     <div class="carrusel-pista" data-pista>
@@ -55,7 +55,7 @@ export async function vista(root, _r, ctx) {
 
   <a class="negocio" href="#publicar">
     <span class="negocio-ilus">${ilus('tienda')}</span>
-    <span class="negocio-txt"><strong>¿Tenés un negocio o emprendimiento?</strong>
+    <span class="negocio-txt"><strong>Mostrá tu negocio gratis</strong>
       <span>Creá tu tienda, publicá tus productos y llegá a más clientes.</span>
       <span class="btn btn-amarillo btn-chico">Publicar gratis ${ico('derecha')}</span></span>
   </a>
@@ -68,20 +68,20 @@ export async function vista(root, _r, ctx) {
 
   ${tiendas.length ? seccion('Tiendas', `<div class="tiendas-fila">${tiendas.slice(0, 12).map((t) => `
       <a class="tienda-mini" href="#tienda-${esc(t.slug)}">${avatar(t, 'avatar-l')}<span>${esc(t.nombre)}</span>
-      ${t.origen === 'gestion' ? `<small>${ico('check')} Pekerón</small>` : ''}</a>`).join('')}</div>`, '<a href="#tiendas">Ver todas</a>') : ''}
+      ${t.origen === 'gestion' ? `<small>${ico('check')} Pekeron Gestión</small>` : ''}</a>`).join('')}</div>`, '<a href="#tiendas">Ver todas</a>') : ''}
 
   ${recientes.length ? seccion('Lo más nuevo', grilla(recientes), '<a href="#buscar">Ver todo ›</a>') : seccion('Lo más nuevo',
-    vacio('Todavía no hay publicaciones', 'La Feria recién arranca. Podés ser de los primeros en publicar.', '<a class="btn btn-pri" href="#publicar">Publicar gratis</a>'))}
+    vacio('Todavía no hay publicaciones', 'Pekeron recién arranca. Podés ser de los primeros en publicar.', '<a class="btn btn-pri" href="#publicar">Publicar gratis</a>'))}
 
   <button class="banner-app" data-instalar>
     <img src="icons/icon-192.png" alt="" width="44" height="44">
-    <span><strong>Descargá la app de la Feria</strong><span>Gratis y ocupa poco espacio</span></span>
+    <span><strong>Descargá la app de Pekeron</strong><span>Gratis y ocupa poco espacio</span></span>
     <span class="btn btn-amarillo btn-chico">Descargar</span>
   </button>
 
   <footer class="pie">
-    <a href="${esc(linkGestion)}" rel="noopener">¿Tenés un negocio? Conocé <b>Pekerón Gestión</b>: stock, ventas y caja desde el celular.</a>
-    <span>Feria Pekerón · Tucumán, Argentina</span>
+    <a href="${esc(linkGestion)}" rel="noopener">¿Tenés un negocio? Conocé <b>Pekeron Gestión</b>: controlá tu negocio desde el celular.</a>
+    <span>Pekeron · Hecho en Tucumán, Argentina</span>
   </footer>`;
 
   root.querySelectorAll('[data-accion]').forEach((b) => b.onclick = () => {

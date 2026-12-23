@@ -2,10 +2,10 @@
 // Los datos (publicaciones, tiendas) siempre se piden al servidor.
 // Al cambiar archivos de la app, subir la versión de C.
 // Vive en su propio dominio: no comparte caché con Pekerón Gestión.
-const C = 'feria-v16';
+const C = 'feria-v19';
 const F = [
   './', './index.html', './manifest.webmanifest', './css/feria.css',
-  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/logo-principal.png', './icons/icon-mask-512.png', './icons/apple-touch-icon.png',
+  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/logo-vertical.png', './icons/logo-horizontal-crema.png', './icons/logo-horizontal-azul.png', './icons/favicon.png', './icons/icon-mask-512.png', './icons/apple-touch-icon.png',
   './js/main.js', './js/config.js', './js/lib/entorno.js', './js/lib/campana.js',
   './js/lib/util.js', './js/lib/dom.js', './js/lib/iconos.js', './js/lib/fotos.js', './js/lib/instalar.js', './js/lib/anuncio.js', './js/lib/acceso.js', './js/lib/fundadores.js', './js/lib/ilustraciones.js',
   './js/datos/index.js', './js/datos/solicitudes.js', './js/datos/limites.js', './js/datos/gestion.js', './js/datos/filtro.js', './js/datos/notificaciones.js', './js/datos/guardado-local.js', './js/datos/local.js', './js/datos/firebase.js', './js/datos/catalogo.js',

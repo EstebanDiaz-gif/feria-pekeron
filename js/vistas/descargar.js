@@ -10,8 +10,8 @@ import { cartelCupo } from '../lib/fundadores.js';
 export async function vista(root, _r, ctx) {
   const ios = esIOS();
   root.innerHTML = `<div class="descarga">
-    <h1 class="descarga-logo"><img src="icons/logo-principal.png" alt="Feria Pekerón" width="300" height="241"></h1>
-    <p class="txt-sec">Comprá y vendé en tu barrio. Gratis y sin comisiones.</p>
+    <h1 class="descarga-logo"><img src="icons/logo-vertical.png" alt="Pekeron" width="300" height="228"></h1>
+    <p class="txt-sec">Lo que buscás, más cerca. Vender es gratis y sin comisiones.</p>
     <div data-fund-cartel></div>
     <div class="descarga-accion" data-accion></div>
     <a class="btn btn-sec ancho" href="#registrarse">${ctx.usuario ? 'Ir a mi cuenta' : 'Seguir sin descargar y crear mi cuenta'}</a>

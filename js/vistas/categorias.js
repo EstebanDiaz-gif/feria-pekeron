@@ -16,7 +16,7 @@ const DESCUBRI = [
   { t: 'Favoritos', i: 'corazon', bg: '#FDE8EF', fg: '#C2255C', h: '#favoritos' },
   { t: 'Consultados', i: 'chat', bg: '#E5F6F4', fg: '#0F766E', h: '#consultados' },
   { t: 'Vistos', i: 'ojo', bg: '#F6E8FF', fg: '#8B3FC4', h: '#vistos' },
-  { t: 'Pekerón Gestión', i: 'panel', bg: '#E8ECF8', fg: '#102468', h: linkGestion, ext: true },
+  { t: 'Pekeron Gestión', i: 'panel', bg: '#E8ECF8', fg: '#102468', h: linkGestion, ext: true },
   { t: 'Descargar app', i: 'descargar', bg: '#F0EEEA', fg: '#57534E', instalar: true },
 ];
 

@@ -26,7 +26,7 @@ export function mostrarAnuncio(ctx, { forzar = false } = {}) {
   const externo = /^https:\/\//.test(a.link);
   capa.innerHTML = `<div class="anuncio tema-${esc(a.tema || 'azul')}" role="dialog" aria-modal="true" aria-labelledby="anuncio-t">
     <div class="anuncio-top">
-      <span class="anuncio-marca"><img src="icons/icon.svg" alt="" width="32" height="32"> Feria <b>Pekerón</b></span>
+      <span class="anuncio-marca"><img src="icons/logo-horizontal-crema.png" alt="Pekeron" width="124" height="22"></span>
       <button class="anuncio-cerrar" data-cerrar aria-label="Cerrar anuncio">${ico('cerrar')}</button>
     </div>
     <div class="anuncio-arte" aria-hidden="true">
@@ -52,10 +52,10 @@ export function mostrarAnuncio(ctx, { forzar = false } = {}) {
     capa.hidden = true; capa.innerHTML = ''; capa.classList.remove('capa-anuncio');
     document.body.classList.remove('sin-scroll');
     document.removeEventListener('keydown', tecla);
-    if (previo && previo.focus) previo.focus();
+    if (previo && previo.focus) previo.focus({ preventScroll: true });
   };
   const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
   document.addEventListener('keydown', tecla);
   capa.onclick = (e) => { if (e.target === capa || e.target.closest('[data-cerrar]') || e.target.closest('[data-ir]')) cerrar(); };
-  setTimeout(() => { const b = capa.querySelector('.anuncio-cerrar'); if (b) b.focus(); }, 30);
+  setTimeout(() => { const b = capa.querySelector('.anuncio-cerrar'); if (b) b.focus({ preventScroll: true }); }, 30);
 }

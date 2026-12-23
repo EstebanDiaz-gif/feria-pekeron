@@ -1,7 +1,7 @@
 {
-  "name": "Feria Pekerón",
-  "short_name": "Feria Pekerón",
-  "description": "Comprá y vendé en tu zona. Publicar es gratis y sin comisiones.",
+  "name": "Pekeron · Lo que buscás, más cerca",
+  "short_name": "Pekeron",
+  "description": "Buscá lo que necesitás cerca tuyo, o publicá lo que buscás y los comercios te ofrecen. Vender es gratis y sin comisiones.",
   "id": "./",
   "start_url": "./#inicio",
   "scope": "./",

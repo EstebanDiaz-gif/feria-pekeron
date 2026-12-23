@@ -29,13 +29,13 @@ export function hoja(html, { titulo = '', alCerrar } = {}) {
     capa.hidden = true; capa.innerHTML = '';
     document.body.classList.remove('sin-scroll');
     document.removeEventListener('keydown', tecla);
-    if (previo && previo.focus) previo.focus();
+    if (previo && previo.focus) previo.focus({ preventScroll: true });
     if (alCerrar) alCerrar();
   };
   const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
   document.addEventListener('keydown', tecla);
   capa.onclick = (e) => { if (e.target === capa || e.target.closest('[data-cerrar]')) cerrar(); };
-  setTimeout(() => { const f = el.querySelector('button, a, input, select, textarea'); if (f) f.focus(); }, 30);
+  setTimeout(() => { const f = el.querySelector('button, a, input, select, textarea'); if (f) f.focus({ preventScroll: true }); }, 30);
   return { el, cerrar };
 }
 

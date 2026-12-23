@@ -69,7 +69,7 @@ function conExtras(base) {
     async guardarTienda(d) {
       const previa = base.auth.actual() ? await base.tiendaDeUsuario(base.auth.actual().uid) : null;
       if (!previa && (await cargarGestion()).tiendas.some((t) => t.slug === aSlug(d.nombre))) {
-        throw new Error('Ese nombre ya lo usa una tienda de Pekerón. Probá con otro.');
+        throw new Error('Ese nombre ya lo usa una tienda de Pekeron Gestión. Probá con otro.');
       }
       return base.guardarTienda(d);
     },

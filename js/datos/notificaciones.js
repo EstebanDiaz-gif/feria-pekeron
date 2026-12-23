@@ -42,7 +42,7 @@ export async function armar(ctx) {
   const r = { destacadas: [], ventas: [], compras: [], tiendas: [] };
 
   for (const a of anuncios || []) {
-    r.destacadas.push({ id: 'a-' + a.id, titulo: a.titulo, texto: a.texto, at: a.fecha ? Date.parse(a.fecha + 'T12:00:00-03:00') : 0,
+    r.destacadas.push({ id: 'a-' + a.id, titulo: a.titulo, texto: a.texto, at: a.fecha ? Math.min(ahora, Date.parse(a.fecha + 'T12:00:00-03:00')) : 0,   // nunca en el futuro
       link: a.link, ilus: a.icono || 'estrella', externo: /^https:\/\//.test(a.link) });
   }
 

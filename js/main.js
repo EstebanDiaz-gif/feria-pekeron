@@ -97,8 +97,7 @@ function pintarCabecera() {
   const lugar = esc(ctx.zona.localidad || ctx.zona.provincia || 'Todo el país');
   $('#top').innerHTML = `<div class="top-in">
     <div class="top-fila">
-      <a class="marca" href="#inicio" aria-label="Feria Pekerón, inicio"><img src="icons/icon-192.png" alt="" width="38" height="38"></a>
-      <a class="marca-nombre" href="#inicio" aria-hidden="true" tabindex="-1"><span>Feria</span> <b>Pekerón</b></a>
+      <a class="marca marca-logo" href="#inicio" aria-label="Pekeron, inicio"><img src="icons/logo-horizontal-crema.png" alt="Pekeron" width="135" height="24"></a>
       <nav class="top-links" aria-label="Secciones">
         <a href="#categorias">Categorías</a><a href="#solicitar">Solicitar</a><a href="#tiendas">Tiendas</a><a href="#publicar">Vender</a><a href="#cuenta">Mi cuenta</a>
       </nav>
@@ -202,7 +201,7 @@ async function arrancar() {
   try {
     ctx.d = await iniciarDatos();
   } catch (e) {
-    $('#app').innerHTML = `<div class="vacio"><strong>No se pudo iniciar la Feria</strong><p>${esc(e.message)}</p></div>`;
+    $('#app').innerHTML = `<div class="vacio"><strong>No se pudo iniciar Pekeron</strong><p>${esc(e.message)}</p></div>`;
     return;
   }
   avisoModo();

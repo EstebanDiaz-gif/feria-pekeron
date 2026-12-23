@@ -29,19 +29,19 @@ export const linkGestion = 'https://pekeronapp.com';
 export const fotos = { max: 6, lado: 1100, calidad: 0.72 };
 
 // Banners del carrusel del inicio (pasan solos). Editables: título, texto, botón, link y color.
-// `link` puede ser una pantalla de la Feria (#publicar) o una dirección https.
+// `link` puede ser una pantalla de la app (#publicar) o una dirección https.
 export const banners = [
-  { id: 'lanzamiento', titulo: '¡Llegó Feria Pekerón!', texto: 'Comprá y vendé en tu zona. Publicar es gratis y sin comisiones.', boton: 'Publicar gratis', link: '#publicar', tema: 'azul', icono: 'bolsa' },
-  { id: 'gestion', titulo: '¿Tenés un negocio?', texto: 'Con Pekerón Gestión controlás stock, ventas y caja, y tus productos salen en la Feria.', boton: 'Conocer Pekerón Gestión', link: 'https://pekeronapp.com', tema: 'tinta', icono: 'panel' },
-  { id: 'tiendas', titulo: 'Tiendas de Tucumán', texto: 'Mirá los catálogos de los negocios de tu zona y escribiles directo.', boton: 'Ver tiendas', link: '#tiendas', tema: 'amarillo', icono: 'tienda' },
+  { id: 'vende', titulo: 'Vendé sin comisiones', texto: 'Publicar es gratis. Los clientes te escriben directo por WhatsApp.', boton: 'Publicar gratis', link: '#publicar', tema: 'amarillo', icono: 'tienda' },
+  { id: 'tiendas', titulo: 'Comercios de tu zona', texto: 'Mirá los catálogos de los negocios cerca tuyo y escribiles directo.', boton: 'Ver tiendas', link: '#tiendas', tema: 'azul', icono: 'tienda' },
+  { id: 'gestion', titulo: 'Controlá tu negocio desde el celular', texto: 'Con Pekeron Gestión tenés caja, stock y fiado en un solo lugar. Y tus productos aparecen acá.', boton: 'Conocer Pekeron Gestión', link: 'https://pekeronapp.com', tema: 'tinta', icono: 'panel' },
 ];
 
-// Anuncio que aparece al abrir la Feria: como mucho UNA vez por día, rotando entre estos.
+// Anuncio que aparece al abrir la app: como mucho UNA vez por día, rotando entre estos.
 // También aparecen en la campanita (pestaña Destacadas) con su `fecha`.
 // Para apagarlo, dejar la lista vacía: anuncios = [].
 export const anuncios = [
-  { id: 'lanzamiento-2026', fecha: '2026-11-22', etiqueta: 'Lanzamiento', titulo: '¡Llegó Feria Pekerón!', texto: 'El marketplace de Tucumán: publicá gratis, sin comisiones, y hablá directo con quien compra por WhatsApp.', boton: 'Publicar gratis', link: '#publicar', secundario: 'Explorar la Feria', tema: 'azul', icono: 'bolsa' },
-  { id: 'gestion-2026', fecha: '2026-11-22', etiqueta: 'Pekerón Gestión', titulo: 'Tu negocio, ordenado desde el celular', texto: 'Stock, ventas, fiado y caja en una sola app. Y tus productos aparecen solos en la Feria.', boton: 'Conocer Pekerón Gestión', link: 'https://pekeronapp.com', secundario: 'Ahora no', tema: 'tinta', icono: 'panel' },
+  { id: 'pekeron-2026', fecha: '2026-12-22', etiqueta: 'Nuevo', titulo: 'Lo que buscás, más cerca', texto: 'Buscá en los comercios de tu zona o publicá lo que necesitás y recibí ofertas. Vender es gratis y sin comisiones.', boton: 'Publicá lo que necesitás', link: '#solicitar', secundario: 'Explorar', tema: 'azul', icono: 'chat' },
+  { id: 'gestion-2026b', fecha: '2026-12-22', etiqueta: 'Pekeron Gestión', titulo: 'Controlá tu negocio desde el celular', texto: 'Caja, stock, fiado y ganancia del mes en una sola app. Y tus productos aparecen solos en Pekeron.', boton: 'Conocer Pekeron Gestión', link: 'https://pekeronapp.com', secundario: 'Ahora no', tema: 'tinta', icono: 'panel' },
 ];
 
 // Vendedores Fundadores: los primeros `cupo` que se registran tienen insignia y una sección destacada en el inicio.

@@ -17,7 +17,7 @@ export async function vista(root, _r, ctx) {
   root.innerHTML = `
   <div class="barra-vista"><a class="btn-ico" href="#panel" aria-label="Volver al panel">${ico('atras')}</a><h1>${t ? 'Mi tienda' : 'Crear mi tienda'}</h1>
     ${t ? `<a class="btn btn-sec btn-chico" href="#tienda-${esc(t.slug)}">Ver</a>` : ''}</div>
-  ${t ? '' : '<p class="txt-sec pad">Tu página propia en la Feria, con todos tus productos juntos y un link para compartir en tus redes. Es gratis.</p>'}
+  ${t ? '' : '<p class="txt-sec pad">Tu vidriera en Pekeron, con todos tus productos juntos y un link para compartir en tus redes. Es gratis.</p>'}
   <form class="form" data-f novalidate>
     <section class="bloque bloque-imagenes">
       <label class="portada-edit" data-portada>${img.portada ? `<img src="${img.portada}" alt="Portada">` : `<span>${ico('foto')} Agregar portada</span>`}

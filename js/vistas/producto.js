@@ -20,7 +20,7 @@ export async function vista(root, r, ctx) {
   const cat = categoria(p.categoria);
   const vendida = p.disponibilidad === 'vendida';
   const url = location.href.split('#')[0] + '#producto-' + p.id;
-  const wa = waLink((t && t.whatsapp) || p.whatsapp,`Hola! Vi "${p.titulo}" (${fmtPrecio(p.precio)}) en Feria Pekerón. ¿Sigue disponible?\n${url}`);
+  const wa = waLink((t && t.whatsapp) || p.whatsapp,`Hola! Vi "${p.titulo}" (${fmtPrecio(p.precio)}) en Pekeron. ¿Sigue disponible?\n${url}`);
   const otras = p.tienda ? (await ctx.d.listar({ tienda: p.tienda, limite: 7 })).filter((x) => x.id !== p.id).slice(0, 6) : [];
   const v = p.variantes || {};
   const lugar = [p.barrio, p.localidad, p.provincia].filter(Boolean).join(', ');
@@ -71,7 +71,7 @@ export async function vista(root, r, ctx) {
       <div class="vendedor">
         ${avatar(t || { nombre: p.vendedorNombre })}
         <div class="vendedor-txt"><strong>${esc(t ? t.nombre : p.vendedorNombre)}</strong>${insignia(p.uid)}
-          <span class="txt-sec">${t ? (t.origen === 'gestion' ? 'Tienda Pekerón' : 'Tienda en la Feria') : 'Vendedor particular'}</span>
+          <span class="txt-sec">${t ? (t.origen === 'gestion' ? 'Tienda con Pekeron Gestión' : 'Tienda en Pekeron') : 'Vendedor particular'}</span>
           ${lugar ? `<span class="txt-sec vend-lugar">${ico('ubicacion')} ${esc(p.localidad || lugar)}</span>` : ''}</div>
         ${t ? `<a class="btn btn-sec btn-chico" href="#tienda-${esc(t.slug)}">Ver tienda</a>` : ''}
       </div>

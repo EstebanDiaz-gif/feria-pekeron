@@ -65,7 +65,7 @@ export async function vista(root, r, ctx) {
   </div>
 
   ${u.tipo === 'comercio' ? `<a class="gestion-card" href="${esc(linkGestion)}" rel="noopener">
-    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Probá Pekerón Gestión, el software para negocios.</span></a>` : ''}`;
+    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Probá Pekeron Gestión: caja, stock y fiado desde el celular.</span></a>` : ''}`;
 
   root.querySelectorAll('[data-f]').forEach((a) => a.addEventListener('click', () => { filtro = a.dataset.f; }));
   root.querySelector('[data-salir]').onclick = async () => { await ctx.d.auth.salir(); ctx.ir('inicio'); };

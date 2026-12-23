@@ -55,9 +55,9 @@ function destino(ctx) { const v = ctx.volverA; ctx.volverA = ''; return v || 'pa
 function bienvenida(root, ctx) {
   const local = ctx.d.modo === 'local';
   root.innerHTML = `<div class="bienvenida">
-    <img class="bv-logo" src="icons/logo-principal.png" alt="Feria Pekerón" width="260" height="209">
+    <img class="bv-logo" src="icons/logo-vertical.png" alt="Pekeron" width="240" height="182">
     <h1>¡Bienvenido!</h1>
-    <p class="txt-sec">Ingresá o creá tu cuenta para comenzar a usar Feria Pekerón.</p>
+    <p class="txt-sec">Ingresá o creá tu cuenta para empezar a usar Pekeron.</p>
     ${local ? avisoLocal : ''}
     <div class="bv-btns">
       <a class="btn btn-amarillo ancho btn-grande" href="#ingresar">Iniciar sesión</a>
@@ -70,11 +70,11 @@ function bienvenida(root, ctx) {
   enlazarGoogle(root, ctx);
 }
 
-// ---------- ¿Cómo querés usar Feria Pekerón? ----------
+// ---------- ¿Cómo querés usar Pekeron? ----------
 function elegirTipo(root, ctx, completar) {
   root.innerHTML = `<div class="form-vista tipo-vista">
     <div class="barra-vista"><a class="btn-ico" href="${completar ? '#inicio' : '#entrar'}" aria-label="Volver">${ico('atras')}</a></div>
-    <h1>¿Cómo querés usar Feria Pekerón?</h1>
+    <h1>¿Cómo querés usar Pekeron?</h1>
     ${completar ? '<p class="txt-sec">Elegí una opción para terminar de crear tu cuenta.</p>' : ''}
     <div data-fund-cartel></div>
     <a class="tipo-card" href="#registro-particular">

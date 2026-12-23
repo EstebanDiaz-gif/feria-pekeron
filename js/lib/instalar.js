@@ -49,7 +49,7 @@ export function abrirInstalar() {
   const ios = esIOS();
   const html = `
     <div class="app-ficha"><img src="icons/icon-192.png" alt="" width="56" height="56">
-      <div><strong>Feria Pekerón</strong><span class="txt-sec">Comprá y vendé en tu zona</span></div></div>
+      <div><strong>Pekeron</strong><span class="txt-sec">Lo que buscás, más cerca</span></div></div>
     ${instalada() ? '<p class="nota ok">Ya tenés la app instalada en este dispositivo.</p>' : ios ? `
       <p class="txt-sec">En iPhone se agrega desde <b>Safari</b>, en 3 pasos:</p>
       <ol class="pasos">
@@ -62,7 +62,7 @@ export function abrirInstalar() {
       <button class="btn btn-pri ancho" data-instalar>${ico('descargar')} Instalar la app</button>` : `
       <p class="txt-sec">Tu navegador no ofreció la instalación automática. Abrí el menú del navegador (⋮) y elegí
       <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>.</p>
-      <p class="nota">La instalación funciona cuando la Feria está publicada en su dirección propia (https), no dentro de una vista previa.</p>
+      <p class="nota">La instalación funciona cuando Pekeron está publicada en su dirección propia (https), no dentro de una vista previa.</p>
       <button class="btn btn-sec ancho" data-cerrar>Entendido</button>`}`;
   const { el, cerrar } = hoja(html, { titulo: 'Descargá la app' });
   const b = el.querySelector('[data-instalar]');
