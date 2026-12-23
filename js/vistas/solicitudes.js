@@ -1,3 +1,4 @@
+import { registrarOfertaEnviada } from '../datos/notificaciones.js';
 import { esc, fmtPrecio, hace, waLink } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
 import { toast, cargandoBtn } from '../lib/dom.js';
@@ -82,7 +83,7 @@ async function comprador(root, ctx) {
   const cerrar = root.querySelector('[data-cerrar-sol]');
   if (cerrar) cerrar.onclick = async () => {
     cerrar.disabled = true;
-    try { await ctx.d.cerrarSolicitud(s.version); toast('Solicitud cerrada.'); ctx.refrescar(); }
+    try { await ctx.d.cerrarSolicitud(s.version); toast('Solicitud cerrada.'); ctx.avisarActividad && ctx.avisarActividad(); ctx.refrescar(); }
     catch (err) { errorInline(root.querySelector('[data-error-cerrar]'), err.message); cerrar.disabled = false; }
   };
   const form = root.querySelector('[data-solicitud]');
@@ -93,7 +94,7 @@ async function comprador(root, ctx) {
     const b = form.querySelector('button[type=submit]'), err = form.querySelector('[data-error]');
     const d = Object.fromEntries(new FormData(form)); d.paraHoy = form.elements.paraHoy.checked;
     err.textContent = ''; cargandoBtn(b, true, 'Publicando…');
-    try { await ctx.d.nuevaSolicitud(d); toast('Solicitud publicada.'); ctx.refrescar(); }
+    try { await ctx.d.nuevaSolicitud(d); toast('Solicitud publicada.'); ctx.avisarActividad && ctx.avisarActividad(); ctx.refrescar(); }
     catch (x) { errorInline(err,x.message); cargandoBtn(b,false); }
   };
 }
@@ -131,7 +132,7 @@ async function vendedor(root, ctx) {
         f.onsubmit=async ev=>{
           ev.preventDefault(); const b=f.querySelector('button[type=submit]'), err=f.querySelector('[data-error]');
           err.textContent=''; cargandoBtn(b,true,'Enviando…');
-          try { await ctx.d.enviarOferta(s.comprador,s.version,{producto:productos[Number(sel.value)].id,precio:f.elements.precio.value,mensaje:f.elements.mensaje.value}); toast('Oferta enviada.'); }
+          try { await ctx.d.enviarOferta(s.comprador,s.version,{producto:productos[Number(sel.value)].id,precio:f.elements.precio.value,mensaje:f.elements.mensaje.value}); toast('Oferta enviada.'); registrarOfertaEnviada(ctx.usuario && ctx.usuario.uid, s.version, f.elements.precio.value); ctx.avisarActividad && ctx.avisarActividad(); }
           catch(x){errorInline(err,x.message);}
           finally {cargandoBtn(b,false);}
         };

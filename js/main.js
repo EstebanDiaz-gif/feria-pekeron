@@ -10,6 +10,7 @@ import { elegirZona } from './vistas/zona.js';
 import { fijarBusqueda } from './vistas/buscar.js';
 import { mostrarAnuncio } from './lib/anuncio.js';
 import * as Fund from './lib/fundadores.js';
+import * as Campana from './lib/campana.js';
 import { enPantalla } from './vistas/componentes.js';
 
 const RUTAS = {
@@ -77,12 +78,19 @@ const ctx = {
     b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
     b.parentElement.setAttribute('aria-label', n ? `Notificaciones, ${n} nuevas` : 'Notificaciones');
   },
-  async contarNotificaciones() {
+  // Cuenta lo nuevo para la campanita. Usa lo guardado si es reciente (lib/campana.js) y descarta la
+  // respuesta si en el medio cambió la cuenta.
+  async contarNotificaciones({ forzar = false } = {}) {
+    const uid = ctx.usuario ? ctx.usuario.uid : null;
     try {
       const N = await import('./datos/notificaciones.js');
-      ctx.actualizarCampana(N.contarNuevas(await N.armar(ctx)));
-    } catch (e) { console.warn('campana', e); }
+      const datos = await Campana.obtener(ctx, { forzar });
+      if ((ctx.usuario ? ctx.usuario.uid : null) !== uid) return;
+      ctx.actualizarCampana(N.contarNuevas(datos, N.ultimaVista(uid)));
+    } catch (e) { if (!Campana.esObsoleto(e)) console.warn('campana', e.message || e); }
   },
+  // Después de una acción propia (publicar o cerrar una solicitud, mandar una oferta).
+  avisarActividad() { Campana.invalidar(); ctx.contarNotificaciones({ forzar: true }); },
 };
 
 function pintarCabecera() {
@@ -200,7 +208,7 @@ async function arrancar() {
   avisoModo();
   pintarCabecera();
   revisarInstalacion();
-  ctx.d.auth.alCambiar(() => { favIds = null; Fund.reclamar(ctx); pintarCabecera(); ctx.actualizarCampana(ctx.campana); ctx.contarNotificaciones(); });
+  ctx.d.auth.alCambiar(() => { favIds = null; Campana.limpiar(); ctx.actualizarCampana(0); Fund.reclamar(ctx); pintarCabecera(); ctx.contarNotificaciones(); });
   window.addEventListener('hashchange', mostrar);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-instalar]') && !e.target.closest('#top')) abrirInstalar(); });
   mostrar();
@@ -223,7 +231,10 @@ async function arrancar() {
     else setTimeout(() => { if (!document.body.classList.contains('app-instalada')) abrirInstalar(); }, 1500);
   } else setTimeout(() => mostrarAnuncio(ctx), 900);
   setTimeout(() => ctx.contarNotificaciones(), 2500);
+  // Campanita: al abrir, cada 10 min con la app visible y al volver a la app (por ejemplo desde WhatsApp).
+  // Si lo guardado es reciente no se lee nada; en segundo plano no se consulta.
   setInterval(() => { if (!document.hidden && ctx.usuario) ctx.contarNotificaciones(); }, 10 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.usuario) ctx.contarNotificaciones(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* vista previa o navegador sin soporte */ });
   }

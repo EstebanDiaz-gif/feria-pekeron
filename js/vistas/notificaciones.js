@@ -2,7 +2,8 @@
 import { esc, srcSeguro, hace } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
 import { ilus } from '../lib/ilustraciones.js';
-import { armar, ultimaVista, marcarVistas } from '../datos/notificaciones.js';
+import { ultimaVista, marcarVistas } from '../datos/notificaciones.js';
+import { obtener } from '../lib/campana.js';
 import { grilla, vacio } from './componentes.js';
 
 const TABS = [
@@ -20,10 +21,13 @@ const VACIOS = {
 let tab = 'destacadas';
 
 export async function vista(root, r, ctx) {
-  const desde = ultimaVista();
-  const n = await armar(ctx);
+  const uid = ctx.usuario ? ctx.usuario.uid : null;
+  const desde = ultimaVista(uid);
+  let n, sinRed = false;
+  try { n = await obtener(ctx); }
+  catch (e) { n = { destacadas: [], compras: [], ventas: [], tiendas: [] }; sinRed = true; }
   if (!n[tab].length) { const conAlgo = TABS.find(([k]) => n[k].length); if (conAlgo && r.primera !== false) tab = conAlgo[0]; }
-  const nuevas = (k) => n[k].filter((x) => x.at > desde).length;
+  const nuevas = (k) => n[k].filter((x) => !x.propia && x.at > desde).length;
   const recos = await recomendados(ctx);
 
   root.innerHTML = `
@@ -32,10 +36,11 @@ export async function vista(root, r, ctx) {
     ${TABS.map(([k, t, i]) => `<button role="tab" aria-selected="${tab === k}" class="notif-tab ${tab === k ? 'on' : ''}" data-tab="${k}">
       <span class="notif-tab-ilus">${ilus(i)}${nuevas(k) ? `<span class="notif-punto" aria-label="${nuevas(k)} nuevas"></span>` : ''}</span><span>${t}</span></button>`).join('')}
   </div>
+  ${sinRed ? `<div class="nota nota-aviso" role="status">${ico('info')}<span>No pudimos actualizar las notificaciones. Revisá tu conexión y volvé a abrir esta pantalla.</span></div>` : ''}
   ${tab === 'ventas' && !ctx.usuario ? vacio('Ingresá para ver tus ventas', 'Con tu cuenta te avisamos cuando alguien consulta por tus publicaciones.', '<a class="btn btn-pri" href="#ingresar">Ingresar</a>')
     : n[tab].length ? `<ul class="notif-lista">${n[tab].map((x) => {
       const f = x.pub && srcSeguro(x.pub.fotos && x.pub.fotos[0]);
-      return `<li><a class="notif ${x.at > desde ? 'nueva' : ''}" href="${esc(x.link)}" ${x.externo ? 'target="_blank" rel="noopener"' : ''}>
+      return `<li><a class="notif ${!x.propia && x.at > desde ? 'nueva' : ''}" href="${esc(x.link)}" ${x.externo ? 'target="_blank" rel="noopener"' : ''}>
         <span class="notif-img">${f ? `<img src="${f}" alt="">` : ilus(x.ilus || 'campana')}</span>
         <span class="notif-txt"><span class="notif-fila"><strong>${esc(x.titulo)}</strong><small>${x.at ? hace(x.at) : ''}</small></span><span>${esc(x.texto)}</span></span>
       </a></li>`;
@@ -45,8 +50,8 @@ export async function vista(root, r, ctx) {
 
   root.querySelector('[data-atras]').onclick = () => { if (history.length > 1) history.back(); else ctx.ir('inicio'); };
   root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; vista(root, { ...r, primera: false }, ctx); });
-  marcarVistas();
-  ctx.actualizarCampana(0);
+  // Solo se marca como leído lo que realmente se pudo mostrar.
+  if (!sinRed) { marcarVistas(uid); ctx.actualizarCampana(0); }
 }
 
 // Recomendados: de las categorías que la persona estuvo mirando; si no hay, lo más nuevo.

@@ -48,3 +48,20 @@ Fecha: 21/12/2026. Nombre provisional. Base de código: main, commit 45b1f3f1cba
 
 ## Costos
 No se incorporaron dependencias de pago ni se habilitó Blaze. El código usa autenticación y Firestore existentes; el modo local no necesita credenciales. Los límites del plan gratuito siguen aplicando, incluidos índices, lecturas y transferencia. No garantizar costo cero a medida que crezca el uso.
+
+## Etapa 3 — notificaciones eficientes (rama ronda-development, 23/12/2026)
+- `js/lib/campana.js` coordina la campanita: una sola consulta a la vez por cuenta, resultado guardado en memoria 3 minutos (TTL),
+  respuesta descartada si cambia la sesión durante la carga, y espera creciente ante errores (30 s → 30 min). `forzar` la salta.
+- Se refresca al abrir, cada 10 minutos con la app visible, al volver a la app (`visibilitychange`, solo si pasó el TTL) y
+  enseguida después de acciones propias (publicar o cerrar una solicitud, enviar una oferta). En segundo plano no consulta.
+- Decisión: refresco dirigido, no listeners en tiempo real. Un `onSnapshot` mantiene la conexión abierta y cobra una lectura por
+  cada cambio mientras la app está abierta; para el piloto alcanza con refrescar en los momentos de uso. Revisar si se necesita
+  inmediatez (por ejemplo, un listener acotado solo a las ofertas de la solicitud propia mientras esa pantalla está abierta).
+- "Ya lo vi" por cuenta y dispositivo (`feria.notif.visto.<uid>`); la clave vieja se usa una vez como punto de partida.
+- Vendedor: si ya ofertó desde este dispositivo, la oportunidad aparece como "Ya ofertaste" (estado, no suma a la campanita).
+  Se guarda localmente (`feria.ofertas.enviadas.<uid>`, máx. 50) para no sumar lecturas; en otro dispositivo puede volver a
+  verse como oportunidad hasta que se resuelva del lado del servidor.
+- Comprador: cada actualización de una oferta (cambia su fecha) vuelve a avisar. Solicitud cerrada o vencida: sin avisos.
+- Menos lecturas por armado: favoritos seguidos 30 → 12, consultados 20 → 10, publicaciones de tiendas 80 → 40.
+- Sin reglas ni índices nuevos: solo se usan lecturas que ya existían.
+- Pendiente: avisos con la app cerrada (FCM + servidor confiable), medir lecturas reales por usuario en Firebase.

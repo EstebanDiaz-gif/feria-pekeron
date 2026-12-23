@@ -7,11 +7,35 @@ import { anuncios } from '../config.js';
 import { fmtPrecio } from '../lib/util.js';
 import { canalesDeProductos, compatible, vigente } from './solicitudes.js';
 
-const VISTO = 'feria.notif.visto';
+const VISTO = 'feria.notif.visto';           // clave vieja (una sola por dispositivo)
+const ENVIADAS = 'feria.ofertas.enviadas.';    // + uid
 const DIA = 86400000;
+const MAX_ENVIADAS = 50;
 
-export function ultimaVista() { try { return Number(localStorage.getItem(VISTO)) || 0; } catch { return 0; } }
-export function marcarVistas() { try { localStorage.setItem(VISTO, String(Date.now())); } catch { /* nada */ } }
+// "Ya lo vi" por cuenta y dispositivo: dos personas en el mismo celular no se mezclan.
+// Si la cuenta todavía no tiene el suyo, se toma el valor viejo una vez (nadie pierde lo leído).
+const claveVisto = (uid) => VISTO + '.' + (uid || 'anon');
+export function ultimaVista(uid) {
+  try {
+    const v = localStorage.getItem(claveVisto(uid));
+    if (v !== null) return Number(v) || 0;
+    return Number(localStorage.getItem(VISTO)) || 0;
+  } catch { return 0; }
+}
+export function marcarVistas(uid, cuando = Date.now()) { try { localStorage.setItem(claveVisto(uid), String(cuando)); } catch { /* nada */ } }
+
+// Ofertas que este vendedor mandó desde este dispositivo (sin lecturas extra a la base):
+// con eso la campanita muestra "Ya ofertaste" en vez de repetir "Nueva oportunidad".
+export function ofertasEnviadas(uid) {
+  try { return JSON.parse(localStorage.getItem(ENVIADAS + uid) || '{}') || {}; } catch { return {}; }
+}
+export function registrarOfertaEnviada(uid, version, precio, cuando = Date.now()) {
+  if (!uid || !version) return;
+  const m = ofertasEnviadas(uid);
+  m[version] = { precio: Number(precio) || 0, at: cuando };
+  const ordenadas = Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_ENVIADAS);
+  try { localStorage.setItem(ENVIADAS + uid, JSON.stringify(Object.fromEntries(ordenadas))); } catch { /* nada */ }
+}
 
 export async function armar(ctx) {
   const d = ctx.d, u = ctx.usuario, ahora = Date.now();
@@ -34,8 +58,16 @@ export async function armar(ctx) {
         const ss = await d.oportunidades(g.canal);
         return ss.filter(s => g.productos.some(p => compatible(p,s,{precio:false})));
       }));
+      const enviadas = ofertasEnviadas(u.uid);
       for (const v of resultados) if(v.status === 'fulfilled') for(const s of v.value) {
-        r.ventas.push({id:'sol-'+s.version, at:s.creado, link:'#oportunidades', titulo:'Nueva oportunidad de venta', texto:s.titulo+' · '+s.localidad, ilus:'chat'});
+        // Solicitudes propias, cerradas o vencidas ya vienen filtradas desde datos (oportunidades).
+        if (s.comprador === u.uid || !vigente(s)) continue;
+        const ya = enviadas[s.version];
+        if (ya) {
+          r.ventas.push({ id:'ofd-'+s.version, at:ya.at, propia:true, link:'#oportunidades', titulo:'Ya ofertaste', texto:s.titulo+' · Tu oferta: '+fmtPrecio(ya.precio), ilus:'chat' });
+        } else {
+          r.ventas.push({id:'sol-'+s.version, at:s.creado, link:'#oportunidades', titulo:'Nueva oportunidad de venta', texto:s.titulo+' · '+s.localidad, ilus:'chat'});
+        }
       }
     }
     for (const p of mias) {
@@ -52,15 +84,16 @@ export async function armar(ctx) {
     const s = await d.miSolicitud();
     if (!vigente(s)) return;
     const ofertas = await d.misOfertasRecibidas(s.version);
+    // La oferta guarda la fecha de su último cambio: si el vendedor la actualiza, vuelve a avisar.
     for (const o of ofertas) r.compras.push({
-      id:'of-'+s.version+'-'+o.vendedor, at:o.creado, link:'#solicitar', titulo:'Recibiste una oferta',
+      id:'of-'+s.version+'-'+o.vendedor+'-'+(o.creado || 0), at:o.creado, link:'#solicitar', titulo:'Recibiste una oferta',
       texto:s.titulo+' · '+fmtPrecio(o.precio), ilus:'chat'
     });
   })());
   tareas.push((async () => {
     const [favs, cons] = await Promise.all([d.favoritos().catch(() => []), d.consultados().catch(() => [])]);
     const vistos = new Set();
-    for (const f of favs.slice(0, 30)) {
+    for (const f of favs.slice(0, 12)) {   // los 12 más recientes: cada uno es una lectura
       const p = await d.publicacion(f.id).catch(() => null);
       vistos.add(f.id);
       if (!p) continue;
@@ -71,7 +104,7 @@ export async function armar(ctx) {
           titulo: '¡Bajó de precio!', texto: `“${p.titulo}” ahora está ${fmtPrecio(p.precio)} (antes ${fmtPrecio(f.precio)}).` });
       }
     }
-    for (const c of cons.slice(0, 20)) {
+    for (const c of cons.slice(0, 10)) {
       if (vistos.has(c.id)) continue;
       const p = await d.publicacion(c.id).catch(() => null);
       if (p && p.disponibilidad === 'vendida') {
@@ -81,7 +114,7 @@ export async function armar(ctx) {
   })());
 
   tareas.push((async () => {
-    const l = await d.listar({ limite: 80 });
+    const l = await d.listar({ limite: 40 });
     for (const p of l) {
       if (!p.tienda || !p.creado || ahora - p.creado > 14 * DIA || (u && p.uid === u.uid)) continue;
       r.tiendas.push({ id: 't-' + p.id, pub: p, at: p.creado, link: '#producto-' + p.id,
@@ -91,10 +124,17 @@ export async function armar(ctx) {
   })());
 
   await Promise.all(tareas.map((t) => t.catch((e) => console.warn('notificaciones', e))));
-  for (const k of Object.keys(r)) r[k].sort((a, b) => b.at - a.at);
+  for (const k of Object.keys(r)) r[k] = sinRepetidos(r[k]).sort((a, b) => b.at - a.at);
   return r;
 }
 
-export function contarNuevas(r, desde = ultimaVista()) {
-  return Object.values(r).flat().filter((n) => n.at > desde).length;
+export function contarNuevas(r, desde = 0) {
+  // Lo que hizo la propia cuenta ("Ya ofertaste") se muestra como estado, no suma a la campanita.
+  return Object.values(r).flat().filter((n) => !n.propia && n.at > desde).length;
+}
+
+function sinRepetidos(lista) {
+  const m = new Map();
+  for (const n of lista) { const prev = m.get(n.id); if (!prev || (n.at || 0) > (prev.at || 0)) m.set(n.id, n); }
+  return [...m.values()];
 }
