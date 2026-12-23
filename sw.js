@@ -2,7 +2,7 @@
 // Los datos (publicaciones, tiendas) siempre se piden al servidor.
 // Al cambiar archivos de la app, subir la versión de C.
 // Vive en su propio dominio: no comparte caché con Pekerón Gestión.
-const C = 'feria-v21';
+const C = 'feria-v22';
 const F = [
   './', './index.html', './manifest.webmanifest', './css/feria.css',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/logo-vertical.png', './icons/logo-horizontal-crema.png', './icons/logo-horizontal-azul.png', './icons/logo-pekeron-azul.png', './icons/logo-pekeron-crema.png', './icons/wordmark-pekeron-azul.png', './icons/favicon.png', './icons/icon-mask-512.png', './icons/apple-touch-icon.png',

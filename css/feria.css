@@ -918,3 +918,28 @@ body.app-instalada [data-instalar] { display: none !important; }
   .top-links a, .top-links button { white-space: nowrap; padding: 0 10px; }
   .marca-logo { min-width: 122px; }
 }
+
+/* ===== Cierre 3B ===== */
+/* Ficha de producto: "Consultar al vendedor" siempre visible en el celular */
+@media (max-width: 899px) {
+  .detalle-info > .barra-accion { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 20; box-shadow: 0 -6px 18px rgba(14,27,77,.08); }
+  body[data-ruta="producto"] .toast { bottom: calc(var(--seg-abajo) + 150px); }
+}
+/* Campos de a dos: en pantallas angostas van uno debajo del otro para que no se corten */
+@media (max-width: 479px) { .form-publicar .dos-col, .app > .form .dos-col { grid-template-columns: 1fr; } }
+.campo select { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+/* Imágenes: lugar reservado y aparición suave al cargar durante el desplazamiento */
+.tarjeta-foto, .mini-foto, .mi-foto, .oferta-foto, .comercio-fotos { background-color: var(--fondo-2); }
+.tarjeta-foto img, .comercio-fotos img, .galeria-pista img { animation: aparecerFoto .25s ease-out; }
+@keyframes aparecerFoto { from { opacity: 0; } to { opacity: 1; } }
+/* Una sola coincidencia: tarjeta horizontal en vez de media grilla vacía */
+.grilla.uno { grid-template-columns: 1fr !important; }
+.grilla.uno .tarjeta { flex-direction: row; max-width: 560px; }
+.grilla.uno .tarjeta-foto { flex: 0 0 40%; aspect-ratio: 1 / 1; }
+.grilla.uno .tarjeta-info { padding: 14px 48px 14px 16px; justify-content: center; gap: 6px; }
+.grilla.uno .tarjeta-tit { font-size: 16px; font-weight: 600; min-height: 0; }
+.grilla.uno .precio { font-size: 22px; }
+.grilla.uno .tarjeta-ver { display: inline-flex; margin-top: 6px; align-self: flex-start; }
+.tarjeta-ver { display: none; align-items: center; gap: 4px; color: var(--azul); font-weight: 700; font-size: 14px; }
+.tarjeta-ver .ico { width: 16px; height: 16px; }
+.marca-lema { color: var(--azul); font-weight: 700; font-stretch: var(--ancho-titulos); }

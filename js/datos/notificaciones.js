@@ -115,11 +115,21 @@ export async function armar(ctx) {
 
   tareas.push((async () => {
     const l = await d.listar({ limite: 40 });
+    // Un aviso por tienda (no uno por producto): "Casa Verde publicó 3 productos nuevos".
+    const grupos = new Map();
     for (const p of l) {
       if (!p.tienda || !p.creado || ahora - p.creado > 14 * DIA || (u && p.uid === u.uid)) continue;
-      r.tiendas.push({ id: 't-' + p.id, pub: p, at: p.creado, link: '#producto-' + p.id,
-        titulo: `${p.tiendaNombre || 'Una tienda'} publicó algo nuevo`, texto: `${p.titulo} · ${fmtPrecio(p.precio)}` });
-      if (r.tiendas.length >= 15) break;
+      if (!grupos.has(p.tienda)) { if (grupos.size >= 15) continue; grupos.set(p.tienda, []); }
+      grupos.get(p.tienda).push(p);
+    }
+    for (const [slug, ps] of grupos) {
+      ps.sort((a, b) => b.creado - a.creado);
+      const p = ps[0], nombre = p.tiendaNombre || 'Una tienda';
+      r.tiendas.push(ps.length === 1
+        ? { id: 't-' + p.id, pub: p, at: p.creado, link: '#producto-' + p.id, titulo: `${nombre} publicó algo nuevo`, texto: `${p.titulo} · ${fmtPrecio(p.precio)}` }
+        : { id: 'tg-' + slug + '-' + p.creado, pub: p, at: p.creado, link: '#tienda-' + slug, cantidad: ps.length,
+            titulo: `${nombre} publicó ${ps.length} productos nuevos`,
+            texto: ps.slice(0, 2).map((x) => x.titulo).join(' · ') + (ps.length > 2 ? ` y ${ps.length - 2} más` : '') });
     }
   })());
 

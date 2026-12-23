@@ -79,7 +79,7 @@ async function comprador(root, ctx) {
   ${activa ? `<section class="seccion"><div class="seccion-cab"><h2>Coincidencias en el catálogo</h2></div>
     <p class="txt-sec" style="margin-bottom:12px">Productos publicados que se parecen a lo que pediste. No son ofertas: consultá disponibilidad con el vendedor.</p>
     ${errorCatalogo ? '<p class="error">No se pudo consultar el catálogo. Probá actualizar.</p>' : compatibles.length ? grilla(compatibles) : '<p class="txt-sec">Por ahora no encontramos coincidencias.</p>'}</section>` : `
-  <div class="sol-intro"><h2>${s ? 'Pedir otra cosa' : '¿Qué estás buscando?'}</h2>
+  <div class="sol-intro"><p class="marca-lema">Lo que buscás, más cerca</p><h2>${s ? 'Pedir otra cosa' : '¿Qué estás buscando?'}</h2>
     <p class="txt-sec">Contalo y los comercios de tu zona con productos compatibles te responden con una oferta.</p></div>
   <form class="form" data-solicitud novalidate>
     <div class="campo"><label for="so-titulo">Qué necesitás</label>
@@ -143,7 +143,7 @@ async function vendedor(root, ctx) {
   root.innerHTML = `${barra('Oportunidades de venta')}<div class="sol"><div class="pagina">
     <p class="txt-sec">Compradores de tu zona que buscan algo parecido a lo que publicaste. Respondé con una oferta: no cobramos comisiones.</p>
     ${grupos.length ? `<div class="campo"><label for="op-canal">Categoría y zona</label><select id="op-canal" data-canal>${grupos.map((g, i) => {
-        const p = g.productos[0]; return `<option value="${i}">${e(catNombre(p.categoria))} · ${e(p.localidad)}, ${e(p.provincia)}</option>`;
+        const p = g.productos[0]; return `<option value="${i}">${e(cat(p.categoria)?.corto || catNombre(p.categoria))} · ${e(p.localidad)}</option>`;
       }).join('')}</select></div>
       <button class="btn btn-sec" data-recargar>${ico('actualizar')} Actualizar</button>
       <div data-oportunidades aria-live="polite" class="sol-lista" style="padding:0"></div>`

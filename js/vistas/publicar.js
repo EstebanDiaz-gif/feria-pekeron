@@ -47,9 +47,9 @@ export async function vista(root, r, ctx) {
         <textarea id="p-desc" name="descripcion" rows="5" maxlength="2000" placeholder="Contá cómo es, medidas, detalles, si hacés envíos…">${esc(v.descripcion || '')}</textarea></div>
       <div class="dos-col">
         <div class="campo"><label for="p-precio">Precio</label>
-          <div class="con-prefijo"><span>$</span><input id="p-precio" name="precio" inputmode="numeric" required value="${v.precio ? esc(v.precio) : ''}" placeholder="0"></div></div>
+          <div class="con-prefijo"><span>$</span><input id="p-precio" name="precio" inputmode="numeric" autocomplete="off" required value="${v.precio ? esc(Number(v.precio).toLocaleString('es-AR')) : ''}" placeholder="Ej.: 45.000"></div></div>
         <div class="campo"><label for="p-stock">Cantidad <span class="opc">(opcional)</span></label>
-          <input id="p-stock" name="stock" type="number" min="1" max="9999" inputmode="numeric" value="${v.stock ? esc(v.stock) : ''}" placeholder="—"></div>
+          <input id="p-stock" name="stock" type="number" min="1" max="9999" inputmode="numeric" value="${v.stock ? esc(v.stock) : ''}" placeholder="Ej.: 5"></div>
       </div>
     </section>
 
@@ -102,12 +102,18 @@ export async function vista(root, r, ctx) {
   </form>`;
 
   enlazarUbicacion(root);
+  // Precio con separador de miles mientras se escribe (45000 → 45.000). Se guarda como número.
+  const inPrecio = root.querySelector('#p-precio');
+  inPrecio.addEventListener('input', () => {
+    const dig = inPrecio.value.replace(/\D/g, '').slice(0, 10);
+    inPrecio.value = dig ? Number(dig).toLocaleString('es-AR') : '';
+  });
   const f = root.querySelector('[data-f]'), err = root.querySelector('[data-err]');
   const selCat = f.categoria, selSub = f.subcategoria;
 
   function pintarSubs(valor) {
     const c = categoria(selCat.value);
-    selSub.innerHTML = c ? c.subs.map((s) => `<option ${s === valor ? 'selected' : ''}>${esc(s)}</option>`).join('') : '<option value="">Elegí la categoría</option>';
+    selSub.innerHTML = c ? c.subs.map((s) => `<option ${s === valor ? 'selected' : ''}>${esc(s)}</option>`).join('') : '<option value="">Primero, la categoría</option>';
     selSub.disabled = !c;
   }
   selCat.onchange = () => pintarSubs('');

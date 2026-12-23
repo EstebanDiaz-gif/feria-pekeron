@@ -4,30 +4,32 @@ import { ico } from '../lib/iconos.js';
 import { ESTADOS } from '../datos/catalogo.js';
 import { esFundador, estrella } from '../lib/fundadores.js';
 
-export function foto(p, cls = '') {
+export function foto(p, cls = '', inmediata = false) {
   const s = srcSeguro(p && p.fotos && p.fotos[0]);
-  return s ? `<img class="${cls}" src="${s}" alt="" loading="lazy">` : `<span class="sin-foto ${cls}">${ico('foto')}</span>`;
+  return s ? `<img class="${cls}" src="${s}" alt="" ${inmediata ? '' : 'loading="lazy"'} decoding="async">` : `<span class="sin-foto ${cls}">${ico('foto')}</span>`;
 }
 
 // Publicaciones que se muestran en tarjetas (para el corazón de favoritos sin volver a pedirlas).
 export const enPantalla = new Map();
-export function tarjetaPub(p, { mostrarTienda = true } = {}) {
+export function tarjetaPub(p, { mostrarTienda = true, inmediata = false } = {}) {
   enPantalla.set(String(p.id), p);
   const quien = mostrarTienda ? (p.tiendaNombre || '') : '';
   const lugar = p.barrio || p.localidad || '';
   return `<a class="tarjeta" href="#producto-${esc(p.id)}">
-    <span class="tarjeta-foto">${foto(p)}
+    <span class="tarjeta-foto">${foto(p, '', inmediata)}
       <span class="sellos">${p.estado === 'usado' ? '<span class="sello">Usado</span>' : ''}${esFundador(p.uid) ? `<span class="sello sello-fund">${estrella()} Fundador</span>` : ''}</span></span>
     <span class="tarjeta-info">
       <span class="tarjeta-tit">${esc(p.titulo)}</span>
       <span class="precio">${fmtPrecio(p.precio)}</span>
       <span class="tarjeta-lugar">${ico(quien ? 'tienda' : 'ubicacion')}<span>${esc([quien, lugar].filter(Boolean).join(' · '))}</span></span>
+      <span class="tarjeta-ver" aria-hidden="true">Ver producto ${ico('derecha')}</span>
     </span>
     <button class="tarjeta-fav" type="button" data-fav-card="${esc(p.id)}" aria-pressed="false" aria-label="Guardar ${esc(p.titulo)} en favoritos">${ico('corazon')}</button></a>`;
 }
 
+// Las primeras fotos de cada grilla cargan ya; el resto, al acercarse (lazy).
 export function grilla(lista, op) {
-  return `<div class="grilla">${lista.map((p) => tarjetaPub(p, op)).join('')}</div>`;
+  return `<div class="grilla${lista.length === 1 ? ' uno' : ''}">${lista.map((p, i) => tarjetaPub(p, { ...op, inmediata: i < 4 })).join('')}</div>`;
 }
 
 export function avatar(t, cls = '') {

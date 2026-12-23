@@ -217,6 +217,7 @@ async function mostrar() {
     const m = await RUTAS[nombre]();
     if (n !== turno) return;
     root.innerHTML = '<div class="cargando">Cargando…</div>';
+    root.style.paddingBottom = '';
     await m.vista(root, { nombre, param }, ctx);
     if (n !== turno) return;
     pintarFavs(root);

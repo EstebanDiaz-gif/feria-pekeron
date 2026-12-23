@@ -108,8 +108,8 @@ export async function vista(root, r, ctx) {
         ${[['', 'Todos'], ['nuevo', 'Nuevo'], ['usado', 'Usado']].map(([v, t]) => `<label><input type="radio" name="estado" value="${v}" ${est.estado === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
       </fieldset>
       <fieldset><legend>Precio (ARS)</legend><div class="dos-col">
-        <div class="campo"><label for="${pre}-min" class="sr">Mínimo</label><div class="con-prefijo"><span>$</span><input id="${pre}-min" name="min" type="number" inputmode="numeric" min="0" step="1" placeholder="Mínimo" value="${esc(est.min)}"></div></div>
-        <div class="campo"><label for="${pre}-max" class="sr">Máximo</label><div class="con-prefijo"><span>$</span><input id="${pre}-max" name="max" type="number" inputmode="numeric" min="0" step="1" placeholder="Máximo" value="${esc(est.max)}"></div></div>
+        <div class="campo"><label for="${pre}-min" class="sr">Mínimo</label><div class="con-prefijo"><span>$</span><input id="${pre}-min" name="min" type="number" inputmode="numeric" min="0" step="1" placeholder="Mín." value="${esc(est.min)}"></div></div>
+        <div class="campo"><label for="${pre}-max" class="sr">Máximo</label><div class="con-prefijo"><span>$</span><input id="${pre}-max" name="max" type="number" inputmode="numeric" min="0" step="1" placeholder="Máx." value="${esc(est.max)}"></div></div>
       </div></fieldset>
       ${conTalle ? `<div class="campo"><label for="${pre}-talle">Talle</label><input id="${pre}-talle" name="talle" maxlength="10" placeholder="Ej.: 39 o M" value="${esc(est.talle)}"><small class="ayuda">Productos que tienen ese talle cargado.</small></div>` : ''}
       ${lugar ? `<label class="interruptor"><span><strong>Solo en ${esc(lugar)}</strong><small>La zona que elegiste.</small></span><input type="checkbox" role="switch" name="zona" ${est.zona ? 'checked' : ''}></label>` : ''}

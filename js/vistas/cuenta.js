@@ -56,6 +56,7 @@ function bienvenida(root, ctx) {
   const local = ctx.d.modo === 'local';
   root.innerHTML = `<div class="bienvenida">
     <img class="bv-logo" src="icons/logo-pekeron-azul.png" alt="Pekeron" width="200" height="49">
+    <p class="marca-lema">Lo que buscás, más cerca</p>
     <h1>Ingresá para seguir</h1>
     <p class="txt-sec">Para publicar, pedir lo que necesitás y ver tu actividad hace falta una cuenta. Es gratis.</p>
     ${local ? avisoLocal : ''}

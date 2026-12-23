@@ -59,7 +59,7 @@ export async function vista(root, _r, ctx) {
   const hayCatalogo = !error && (secDest.length + secCerca.length + secNuevos.length) > 0;
 
   root.innerHTML = `<div class="inicio">
-  <h1 class="sr">Pekeron: comprá y vendé cerca</h1>
+  <h1 class="sr">Pekeron: lo que buscás, más cerca</h1>
   <div class="inicio-arriba">
     <a class="pedilo" href="#solicitar">
       <span class="pedilo-ico">${ico('megafono')}</span>
@@ -101,7 +101,7 @@ export async function vista(root, _r, ctx) {
 
   <footer class="pie">
     <img src="icons/logo-pekeron-azul.png" alt="Pekeron" width="98" height="24" class="pie-logo">
-    <span>Comprá y vendé cerca. Hecho en Tucumán.</span>
+    <span><span class="marca-lema">Lo que buscás, más cerca.</span> Hecho en Tucumán.</span>
     <span class="pie-links"><a href="${esc(linkGestion)}" rel="noopener">Pekeron Gestión</a><button class="btn-link" type="button" data-instalar>Instalar la app</button></span>
   </footer></div>`;
 

@@ -7,6 +7,8 @@ import { toast } from '../lib/dom.js';
 import { categoria, ESTADOS } from '../datos/catalogo.js';
 import { avatar, grilla, metaPub, vacio, atras } from './componentes.js';
 
+let reservarActual = null, escuchando = false;
+
 export async function vista(root, r, ctx) {
   const p = await ctx.d.publicacion(r.param);
   const u = ctx.usuario;
@@ -110,6 +112,12 @@ export async function vista(root, r, ctx) {
     if (link) btnC.href = link;
   };
   root.querySelectorAll('input[name=talle], input[name=color]').forEach((x) => x.addEventListener('change', armarMensaje));
+  // En el celular la acción queda fija abajo: se reserva su alto para que no tape el final de la ficha.
+  const barra = root.querySelector('.detalle-info > .barra-accion');
+  const reservar = () => { if (root.isConnected && location.hash.startsWith('#producto-')) root.style.paddingBottom = matchMedia('(max-width: 899px)').matches && barra ? barra.offsetHeight + 'px' : ''; };
+  reservar(); requestAnimationFrame(reservar);
+  reservarActual = reservar;
+  if (!escuchando) { escuchando = true; addEventListener('resize', () => reservarActual && reservarActual(), { passive: true }); }
   armarMensaje();
 
   root.querySelector('[data-atras]').onclick = () => atras(ctx, 'inicio');
