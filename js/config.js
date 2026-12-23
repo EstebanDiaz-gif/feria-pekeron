@@ -15,8 +15,9 @@ export const firebase = {
 };
 
 // Dominios donde se usan los datos reales (Firebase). En cualquier otro (localhost, vistas previas) la app
-// funciona en modo prueba local. Para forzar un modo en un navegador: localStorage 'feria.modo' = 'local' | 'firebase'.
-export const dominiosReales = ['feria.pekeronapp.com', 'feria-pekeron.pages.dev'];
+// funciona en modo prueba local. localStorage 'feria.modo' = 'local' desactiva Firebase;
+// el valor 'firebase' nunca habilita Firebase en vistas previas.
+export { dominiosReales } from './lib/entorno.js';
 
 // Zona con la que arranca la Feria. La app ya acepta cualquier provincia y localidad.
 export const zonaInicial = { provincia: 'Tucumán', localidad: 'San Miguel de Tucumán' };

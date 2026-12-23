@@ -20,16 +20,23 @@ Fecha: 21/12/2026. Nombre provisional. Base de código: main, commit 45b1f3f1cba
 - Local IndexedDB actualizado sin borrar tablas previas. Las pruebas local en memoria cubren las operaciones fundamentales.
 
 ## Verificación y condiciones para publicar
-1. Mantener main intacta; aplicar los cambios en una rama de prueba desde el commit indicado. Ejecutar npm test y revisar todos los cambios. Probar en local con python3 -m http.server 8080; el dominio localhost usa IndexedDB, no Firestore real. El preview de un dominio no incluido en config.js también usa el modo local.
+1. Mantener main intacta; aplicar los cambios en una rama de prueba desde el commit indicado. Ejecutar npm test y revisar todos los cambios. Probar en local con python3 -m http.server 8080; el dominio localhost usa IndexedDB, no Firestore real. La etapa 2 restringe los orígenes reales a dos HTTPS exactos, bloquea acceso desde previews a Firebase y Gestión (también en la función Cloudflare).
 2. Las pruebas de JavaScript NO compilan las reglas de Firestore. Antes del lanzamiento comprobar reglas en el emulador o proyecto de pruebas controlado. Verificar: perfil ajeno denegado, consulta anónima denegada, asignación fundador de un comprador denegada, solicitud ajena no editable, solicitud cerrada/vencida no admite oferta, oferta de producto ajeno denegada, lectura de ofertas de otro comprador denegada, lista de oportunidades limitada. Probar además cuenta con correo, Google si habilitado, publicación/editado, favoritos, integración y service worker.
 3. Crear índices compuestos en Firebase Console > Firestore Database > Índices > Compuestos, **solo en proyecto feria-pekeron**, sin eliminar otros:
    - Colección publicaciones: disponibilidad ascendente, destacada ascendente, creado descendente. Ámbito colección.
    - Colección solicitudes: canal ascendente, estado ascendente, creado descendente. Ámbito colección.
    El enlace de creación de índice ofrecido por Firestore al ejecutar una consulta es la referencia definitiva si el orden difiere. Esperar hasta que ambos estén habilitados. El destacado usa fallback mientras falte su índice; las oportunidades requieren su índice.
 4. Guardar una copia de las reglas actuales. Revisar y publicar firestore.rules únicamente en el entorno de prueba primero. En producción coordinar frontend y reglas (la antigua app no envía el nuevo campo pub del fundador). No tocar reglas del proyecto controlcompraventa. No publicar reglas a ciegas: verificar mediante pruebas de dos cuentas reales de test.
-5. Revisar en móvil: abrir #solicitar como comprador; registrar solicitud de zapatillas blancas talle 39; como otro vendedor, crear producto con talla y zona; abrir #oportunidades, responder; volver al comprador, verificar oferta y enlace WhatsApp; cerrar solicitud; comprobar que no admite nuevas ofertas. Comprobar modo offline, errores de red, cambio de cuenta y caché v14.
+5. Revisar en móvil: abrir #solicitar como comprador; registrar solicitud de zapatillas blancas talle 39; como otro vendedor, crear producto con talla y zona; abrir #oportunidades, responder; volver al comprador, verificar oferta y enlace WhatsApp; cerrar solicitud; comprobar que no admite nuevas ofertas. Comprobar modo offline, errores de red, cambio de cuenta y caché v15.
 6. Revisar los documentos de privacidad/condiciones y la exposición del contacto comercial antes de publicidad. El campo libre no debe contener datos personales. Ninguna alerta de spam o moderación sustituye la supervisión de contenido.
 7. Solo después de validar todo: abrir PR, revisar, mergear y desplegar con la configuración actual. No activar facturación ni configurar secretos sin autorización.
+
+## Etapa 2: aislamiento y seguridad
+- Ejecutar `npm test` y `npm --prefix security test` (instalación previa en README). El proyecto demo-ronda no contiene datos reales y se borra al iniciar cada suite. No publicar reglas ni índices automáticamente.
+- Verificar en el preview nuevo de Cloudflare el aviso Modo prueba y ausencia de llamadas a Firebase/`/api/gestion` en la pestaña Red. Recargar con conexión para actualizar el service worker. Una versión anterior del preview no está aislada: no usarla.
+- La lista de orígenes solo evita conectar por accidente; la autorización de usuarios depende de las reglas de Firestore.
+- Antes de abrir a público, revisar el control de coincidencia de localidad/talle/stock en las reglas: la validación del cliente es más estricta que la del servidor. No asumir que evita ofertas incompatibles si alguien llama directamente a la API. Revisar también límites antiabuso y PII en texto libre.
+- Mantener la marca Feria Pekerón, los dominios y el catálogo existente hasta completar la funcionalidad.
 
 ## Pendientes prioritarios
 - Auditar del lado Pekeron Gestión las reglas del catálogo y stock públicos, alta/baja de tiendas y caché. Los comercios importados aparecen como resultados automáticos, pero sus UID sintéticos no son cuentas Firebase de Feria: aún no pueden recibir solicitudes dirigidas ni responder directamente. Diseñar vinculación verificable desde Gestión, sin doble carga de catálogo ni exposición de datos internos.

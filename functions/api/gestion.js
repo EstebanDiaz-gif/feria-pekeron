@@ -8,6 +8,8 @@
 // Cada tienda se suma sola desde Gestión (Equipo → "Feria Pekerón" → "Mostrar mis productos en la Feria"),
 // que guarda feria/{sid} = { prov, loc, cat }. TIENDAS queda como respaldo para la tienda Pekerón.
 
+import { esOrigenReal } from '../../js/lib/entorno.js';
+
 const PROYECTO = 'controlcompraventa';
 // Clave web pública de Firebase (la misma que ya está en firebase-config.js de Gestión; no es secreta).
 const CLAVE = 'AIzaSyDvPJSTst4xGQtzIegLkpftpi7sN6r78b4';
@@ -161,6 +163,12 @@ async function armar() {
 }
 
 export async function onRequestGet({ request, waitUntil }) {
+  // Antes de mirar la caché o consultar Gestión: las vistas previas nunca acceden al catálogo real.
+  if (!esOrigenReal(request.url)) {
+    return new Response(JSON.stringify({ tiendas: [], publicaciones: [], errores: [], modo: 'local' }), {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
   const ahora = Date.now();
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const claveCache = new Request(new URL('/__cache/gestion-v3', request.url).toString());

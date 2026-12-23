@@ -26,7 +26,7 @@ globalThis.fetch = async (url) => {
 
 test('las tiendas que se suman desde Gestión aparecen con su zona y categoría, sin duplicar Pekeron', async () => {
   const { onRequestGet } = await import('../functions/api/gestion.js?inscriptas');
-  const d = await (await onRequestGet({ request: new Request('https://x.dev/api/gestion'), waitUntil() {} })).json();
+  const d = await (await onRequestGet({ request: new Request('https://feria.pekeronapp.com/api/gestion'), waitUntil() {} })).json();
   assert.deepEqual(d.errores, []);
   assert.deepEqual(d.tiendas.map((t) => t.slug).sort(), ['la-popular', 'pekeron']);
   const pop = d.tiendas.find((t) => t.slug === 'la-popular');

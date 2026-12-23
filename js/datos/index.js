@@ -1,7 +1,8 @@
 // Elige el backend: Firebase (datos reales) en los dominios publicados de la Feria; en cualquier otro lado
 // (la compu de desarrollo, una vista previa) modo prueba local, para no mezclar pruebas con datos reales.
 // Encima suma, solo lectura, las tiendas de Pekerón Gestión conectadas a la Feria (datos/gestion.js).
-import { firebase as cfg, dominiosReales } from '../config.js';
+import { firebase as cfg } from '../config.js';
+import { usarDatosReales } from '../lib/entorno.js';
 import { slug as aSlug } from '../lib/util.js';
 import * as G from './gestion.js';
 import * as L from './guardado-local.js';
@@ -9,9 +10,9 @@ import * as L from './guardado-local.js';
 let api = null;
 
 function usarFirebase() {
-  try { const m = localStorage.getItem('feria.modo'); if (m === 'local') return false; if (m === 'firebase') return true; } catch { /* nada */ }
-  const h = location.hostname;
-  return dominiosReales.some((d) => h === d || h.endsWith('.' + d));
+  let preferencia;
+  try { preferencia = localStorage.getItem('feria.modo'); } catch { /* nada */ }
+  return usarDatosReales(location.origin, preferencia);
 }
 
 export async function iniciarDatos() {
@@ -28,12 +29,13 @@ export async function iniciarDatos() {
     base = await import('./local.js');
     await base.iniciar();
   }
-  G.cargar(); // empieza a traer las tiendas de Gestión en paralelo
+  if (base.modo === 'firebase') G.cargar(); // solo en producción
   api = conExtras(base);
   return api;
 }
 
 function conExtras(base) {
+  const cargarGestion = () => base.modo === 'firebase' ? G.cargar() : Promise.resolve({ tiendas: [], publicaciones: [] });
   const quien = () => { const u = base.auth.actual(); return u ? u.uid : 'anon'; };
   const unir = (a, b) => { const v = new Map(); for (const x of [...a, ...b]) if (!v.has(x.id) || v.get(x.id).at < x.at) v.set(x.id, x); return [...v.values()].sort((x, y) => y.at - x.at); };
   return {
@@ -44,29 +46,29 @@ function conExtras(base) {
     async listar(f = {}) {
       const propias = await base.listar(f);
       if (f.uid || f.incluirOcultas || f.soloDestacadas) return propias;
-      const g = await G.cargar();
+      const g = await cargarGestion();
       const extra = G.filtrar(g.publicaciones, f);
       if (!extra.length) return propias;
       const todo = G.ordenar([...propias, ...extra], f.orden);
       return f.limite ? todo.slice(0, f.limite) : todo;
     },
     async publicacion(id) {
-      if (String(id).startsWith('g-')) return (await G.cargar()).publicaciones.find((p) => p.id === id) || null;
+      if (String(id).startsWith('g-')) return (await cargarGestion()).publicaciones.find((p) => p.id === id) || null;
       return base.publicacion(id);
     },
     async tienda(s) {
-      const g = (await G.cargar()).tiendas.find((t) => t.slug === s);
+      const g = (await cargarGestion()).tiendas.find((t) => t.slug === s);
       return g || base.tienda(s);
     },
     async listarTiendas(f = {}) {
-      const [propias, g] = await Promise.all([base.listarTiendas(f), G.cargar()]);
+      const [propias, g] = await Promise.all([base.listarTiendas(f), cargarGestion()]);
       const ext = g.tiendas.filter((t) => !f.localidad || t.localidad === f.localidad);
       const lista = [...ext, ...propias.filter((t) => !ext.some((e) => e.slug === t.slug))];
       return f.limite ? lista.slice(0, f.limite) : lista;
     },
     async guardarTienda(d) {
       const previa = base.auth.actual() ? await base.tiendaDeUsuario(base.auth.actual().uid) : null;
-      if (!previa && (await G.cargar()).tiendas.some((t) => t.slug === aSlug(d.nombre))) {
+      if (!previa && (await cargarGestion()).tiendas.some((t) => t.slug === aSlug(d.nombre))) {
         throw new Error('Ese nombre ya lo usa una tienda de Pekerón. Probá con otro.');
       }
       return base.guardarTienda(d);

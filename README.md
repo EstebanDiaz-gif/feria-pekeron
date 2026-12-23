@@ -4,7 +4,7 @@ Marketplace de la marca Pekerón: particulares y comercios publican productos nu
 y los compradores los contactan directo por WhatsApp. Publicar es gratis, sin comisiones y sin pagos dentro de la plataforma.
 
 **Proyecto independiente de Pekerón Gestión** (`EstebanDiaz-gif/controlcompraventa`): repositorio, dominio,
-service worker y base de datos propios. No importa ni modifica nada de Gestión; solo tiene un link a pekeronapp.com.
+service worker y base de datos propios. No modifica datos de Gestión; en producción incorpora únicamente catálogos públicos de tiendas conectadas, vía /api/gestion.
 
 ## Tecnología
 
@@ -21,7 +21,7 @@ La misma base que Pekerón Gestión, para mantener un solo estilo de trabajo:
 ```bash
 python3 -m http.server 8080     # o: npx serve .
 # abrir http://localhost:8080
-npm test                        # pruebas de utilidades (WhatsApp, búsqueda, seguridad de imágenes)
+npm test                        # utilidades, flujo de solicitudes y aislamiento de previews
 ```
 
 Para verla como en el celular: herramientas de desarrollador del navegador → vista de dispositivo móvil.
@@ -33,6 +33,27 @@ Para verla como en el celular: herramientas de desarrollador del navegador → v
 | Cuentas | Perfil de prueba sin correo ni contraseña, solo en ese navegador | Registro e ingreso reales con correo y contraseña |
 | Publicaciones y tiendas | Se guardan en el navegador; nadie más las ve | Se guardan en Firestore; las ve todo el mundo |
 | Fotos | Comprimidas en el celular, guardadas en el navegador | Comprimidas y guardadas dentro de la publicación (máx. ~820 KB) hasta tener almacenamiento de imágenes |
+
+Solo los dos orígenes HTTPS exactos (feria.pekeronapp.com y feria-pekeron.pages.dev) usan Firebase real.
+Los subdominios de Cloudflare Pages para ramas/commits no se conectan a Firebase ni a los catálogos reales de Gestión;
+localStorage puede activar el modo local en producción, pero no lo inverso. La API de Gestión también verifica el origen
+antes de consultar datos o caché. El aislamiento comienza cuando se despliega esta versión; las versiones antiguas no lo tienen.
+
+### Pruebas de reglas sin facturación
+
+Con Node 20/22 y Java 21, desde la raíz (solo herramientas de desarrollo, no forman parte de la app):
+
+```bash
+npm --prefix security ci
+npm --prefix security test
+```
+
+El emulador usa exclusivamente el proyecto ficticio `demo-ronda` y la dirección local 127.0.0.1:8080.
+No requiere iniciar sesión ni configurar Blaze. Cerrá antes el servidor web si ocupa ese puerto.
+La primera ejecución descarga dependencias y el emulador. No ejecutar `firebase deploy`.
+Más información: https://firebase.google.com/docs/rules/unit-tests.
+Los índices del archivo security/indices-ronda.json son los dos nuevos requeridos; no es una configuración completa de
+producción. El emulador no verifica la necesidad de índices compuestos: validarlos después en Firebase, sin eliminar los existentes.
 
 ### Firebase (conectado: proyecto `feria-pekeron`)
 

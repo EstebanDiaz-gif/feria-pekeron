@@ -23,7 +23,7 @@ globalThis.fetch = async (url) => {
 
 test('la función arma tienda y publicaciones desde el catálogo público de Gestión', async () => {
   const { onRequestGet } = await import('../functions/api/gestion.js');
-  const r = await onRequestGet({ request: new Request('https://x.dev/api/gestion'), waitUntil() {} });
+  const r = await onRequestGet({ request: new Request('https://feria.pekeronapp.com/api/gestion'), waitUntil() {} });
   const d = await r.json();
   assert.deepEqual(d.errores, []);
   assert.equal(d.tiendas.length, 1);
