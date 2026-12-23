@@ -65,3 +65,21 @@ No se incorporaron dependencias de pago ni se habilitó Blaze. El código usa au
 - Menos lecturas por armado: favoritos seguidos 30 → 12, consultados 20 → 10, publicaciones de tiendas 80 → 40.
 - Sin reglas ni índices nuevos: solo se usan lecturas que ya existían.
 - Pendiente: avisos con la app cerrada (FCM + servidor confiable), medir lecturas reales por usuario en Firebase.
+
+## Etapa 3B — rediseño integral de UI/UX (rama `ronda-development`, sin publicar)
+
+Misma app y mismos datos, con otra cara. No cambia reglas, índices, Firebase, IDs de PWA, rutas ni claves.
+
+- **Sistema de diseño:** `css/feria.css` reescrito con tokens en `:root` (kit del 20/12/2026), base blanca,
+  foco visible, áreas táctiles de 44 px. Íconos de Lucide (licencia ISC) copiados en `js/lib/iconos.js`.
+  Logo auténtico sin "app": `icons/logo-pekeron-azul.png`, `logo-pekeron-crema.png`, `wordmark-pekeron-azul.png`.
+- **Navegación:** Inicio / Buscar / Publicar (hoja: Vender un producto · Pedir algo) / Actividad / Cuenta.
+  En la compu, menú en la cabecera. "Volver" usa el historial solo dentro de la app.
+- **Pantallas:** inicio sin carrusel ni anuncio al abrir; buscar con filtros reales (condición, precio, talle,
+  zona, orden) y recientes locales; producto con talle/color que viaja en el mensaje y "Retiro o envío a
+  coordinar"; pedir algo con talle condicional; oportunidades con "Responder" / "Ya ofertaste"; Mi negocio;
+  Actividad agrupada; Cuenta con zona, instalar opcional y "Cómo funciona".
+- **Pendiente / fuera de alcance:** denunciar publicación (no existe todavía), sugerencias de búsqueda del
+  servidor, onboarding guiado, foto real del vendedor en las ofertas de Gestión. Clips: etapa futura.
+- **Volver atrás:** `git revert` de los commits "Etapa 3B" en `ronda-development` (o volver al commit
+  `3015601`). Como no toca datos ni reglas, no hay nada que migrar.

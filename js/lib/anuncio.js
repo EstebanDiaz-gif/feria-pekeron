@@ -26,7 +26,7 @@ export function mostrarAnuncio(ctx, { forzar = false } = {}) {
   const externo = /^https:\/\//.test(a.link);
   capa.innerHTML = `<div class="anuncio tema-${esc(a.tema || 'azul')}" role="dialog" aria-modal="true" aria-labelledby="anuncio-t">
     <div class="anuncio-top">
-      <span class="anuncio-marca"><img src="icons/logo-horizontal-crema.png" alt="Pekeron" width="124" height="22"></span>
+      <span class="anuncio-marca"><img src="icons/logo-pekeron-crema.png" alt="Pekeron" width="98" height="24"></span>
       <button class="anuncio-cerrar" data-cerrar aria-label="Cerrar anuncio">${ico('cerrar')}</button>
     </div>
     <div class="anuncio-arte" aria-hidden="true">

@@ -521,7 +521,7 @@ legend { margin-bottom: 8px; padding: 0; }
 /* ---------- Actividad ---------- */
 .seg-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px var(--margen) 8px; scrollbar-width: none; }
 .seg-tabs::-webkit-scrollbar { display: none; }
-.seg-tab { flex: 0 0 auto; }
+.seg-tab { flex: 0 0 auto; position: relative; }
 .notif-lista { list-style: none; margin: 0; padding: 0; }
 .notif { display: grid; grid-template-columns: 52px 1fr; gap: 12px; padding: 14px var(--margen); border-bottom: 1px solid var(--linea); color: var(--tinta); font-weight: 400; position: relative; }
 .notif:hover { text-decoration: none; background: var(--cielo-2); }
@@ -706,7 +706,7 @@ body.sin-tabbar .toast { bottom: calc(var(--seg-abajo) + 90px); }
 .anuncio.tema-tinta { background: var(--marino); }
 .anuncio-top { display: flex; align-items: center; justify-content: space-between; }
 .anuncio-marca { display: inline-flex; align-items: center; }
-.anuncio-marca img { height: 22px; width: auto; }
+.anuncio-marca img { height: 26px; width: auto; }
 .anuncio-cerrar { width: var(--toque); height: var(--toque); border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; cursor: pointer; }
 .anuncio-arte { flex: 1; min-height: 200px; position: relative; display: flex; align-items: center; justify-content: center; }
 .anuncio-aro, .anuncio-chispa { display: none; }
@@ -785,8 +785,9 @@ body.app-instalada [data-instalar] { display: none !important; }
   .detalle-info { padding: 0; }
   .detalle .barra-accion { position: static; padding: 0; border: 0; margin: 8px 0 0; }
   .tienda-portada { height: 220px; border-radius: 0 0 var(--r-l) var(--r-l); }
-  .menu-lista, .accesos, .lista-compras, .mis-lista, .tabs, .vendiste, .grupo-tit, .cuenta-cab, .negocio-cab, .oport, .gestion-card, .seg-tabs, .notif-lista { max-width: 760px; margin-left: auto; margin-right: auto; }
-  .grupo-tit { padding: 0 var(--margen); }
+  /* Pantallas de gestión y lectura: columna angosta y centrada */
+  body:not([data-ruta="inicio"]):not([data-ruta="buscar"]):not([data-ruta="categoria"]):not([data-ruta="categorias"]):not([data-ruta="producto"]):not([data-ruta="tienda"]):not([data-ruta="tiendas"]) .app { max-width: 780px; }
+  .grupo-tit { margin-left: var(--margen); }
 }
 .tienda-nombre { font-size: 24px; overflow-wrap: anywhere; }
 .tienda-portada:empty { height: 56px; }

@@ -10,7 +10,7 @@ import { cartelCupo } from '../lib/fundadores.js';
 export async function vista(root, _r, ctx) {
   const ios = esIOS();
   root.innerHTML = `<div class="descarga">
-    <h1 class="descarga-logo"><img src="icons/logo-vertical.png" alt="Pekeron" width="300" height="228"></h1>
+    <h1 class="descarga-logo"><img src="icons/logo-pekeron-azul.png" alt="Pekeron" width="240" height="59"></h1>
     <p class="txt-sec">Lo que buscás, más cerca. Vender es gratis y sin comisiones.</p>
     <div data-fund-cartel></div>
     <div class="descarga-accion" data-accion></div>

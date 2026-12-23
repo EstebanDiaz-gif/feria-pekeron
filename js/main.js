@@ -207,6 +207,7 @@ async function mostrar() {
   pintarTabbar(nombre);
   document.body.classList.toggle('vista-limpia', nombre === 'entrar');
   document.body.classList.toggle('cab-oculta', nombre !== 'inicio');
+  document.body.dataset.ruta = nombre;
   document.body.classList.toggle('sin-tabbar', SIN_TABBAR.includes(nombre));
   if (nombre === 'inicio') requestAnimationFrame(medirCabecera);
   const root = $('#app');
