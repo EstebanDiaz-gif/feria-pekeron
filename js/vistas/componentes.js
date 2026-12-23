@@ -13,17 +13,18 @@ export function foto(p, cls = '') {
 export const enPantalla = new Map();
 export function tarjetaPub(p, { mostrarTienda = true } = {}) {
   enPantalla.set(String(p.id), p);
+  const quien = mostrarTienda ? (p.tiendaNombre || '') : '';
+  const lugar = [quien, p.barrio || p.localidad || ''].filter(Boolean).join(' · ');
   return `<a class="tarjeta" href="#producto-${esc(p.id)}">
     <span class="tarjeta-foto">${foto(p)}
-      <button class="tarjeta-fav" type="button" data-fav-card="${esc(p.id)}" aria-pressed="false" aria-label="Guardar en favoritos">${ico('corazon')}</button>
-      ${p.tienda && mostrarTienda ? `<span class="sello">${ico('tienda')} Tienda</span>` : ''}
-      ${p.estado === 'usado' ? '<span class="sello sello-usado">Usado</span>' : ''}
+      ${p.estado === 'usado' ? '<span class="sello">Usado</span>' : ''}
       ${esFundador(p.uid) ? `<span class="sello sello-fund">${estrella()} Fundador</span>` : ''}</span>
     <span class="tarjeta-info">
-      <span class="precio">${fmtPrecio(p.precio)}</span>
       <span class="tarjeta-tit">${esc(p.titulo)}</span>
-      <span class="tarjeta-lugar">${ico('ubicacion')}${esc(p.barrio || p.localidad || '')}</span>
-    </span></a>`;
+      <span class="precio">${fmtPrecio(p.precio)}</span>
+      ${lugar ? `<span class="tarjeta-lugar">${ico(quien ? 'tienda' : 'ubicacion')}<span>${esc(lugar)}</span></span>` : ''}
+    </span>
+    <button class="tarjeta-fav" type="button" data-fav-card="${esc(p.id)}" aria-pressed="false" aria-label="Guardar ${esc(p.titulo)} en favoritos">${ico('corazon')}</button></a>`;
 }
 
 export function grilla(lista, op) {
@@ -44,8 +45,8 @@ export function tarjetaTienda(t) {
     ${ico('derecha', 'chev')}</a>`;
 }
 
-export function vacio(titulo, texto, accion = '') {
-  return `<div class="vacio">${ico('caja', 'vacio-ico')}<strong>${esc(titulo)}</strong><p>${esc(texto)}</p>${accion}</div>`;
+export function vacio(titulo, texto, accion = '', icono = 'caja') {
+  return `<div class="vacio">${ico(icono, 'vacio-ico')}<strong>${esc(titulo)}</strong><p>${esc(texto)}</p>${accion}</div>`;
 }
 
 export function seccion(titulo, cuerpo, extra = '') {
@@ -63,8 +64,13 @@ export function metaPub(p) {
   return [ESTADOS[p.estado], p.barrio || p.localidad, p.creado ? hace(p.creado) : ''].filter(Boolean).map(esc).join(' · ');
 }
 
-export function volver(href, titulo) {
-  return `<div class="barra-vista"><a class="btn-ico" href="${href}" aria-label="Volver">${ico('atras')}</a><h1>${esc(titulo)}</h1></div>`;
+// Barra de arriba de cada pantalla: volver, título y acciones opcionales.
+export function volver(href, titulo, acciones = '') {
+  return `<div class="barra-vista">${href ? `<a class="btn-ico" href="${href}" aria-label="Volver">${ico('atras')}</a>` : ''}<h1>${esc(titulo)}</h1>${acciones ? `<div class="barra-acc">${acciones}</div>` : ''}</div>`;
+}
+// Volver a la pantalla anterior si la hay (respeta el botón del navegador); si no, a `defecto`.
+export function atras(ctx, defecto = 'inicio') {
+  if (history.state && history.state.pk > 0) history.back(); else ctx.ir(defecto);
 }
 
 // Espacio para el cartel de cupo de Fundadores: se llena cuando terminan de cargar (sin repintar la pantalla).

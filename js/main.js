@@ -2,13 +2,12 @@
 // Rutas por "hash" simple (#inicio, #producto-abc123): funcionan en cualquier hosting estático, sin servidor.
 import { iniciarDatos } from './datos/index.js';
 import { zonaInicial } from './config.js';
-import { $, toast } from './lib/dom.js';
+import { $, toast, hoja } from './lib/dom.js';
 import { esc } from './lib/util.js';
 import { ico } from './lib/iconos.js';
 import { abrirInstalar, revisarInstalacion } from './lib/instalar.js';
 import { elegirZona } from './vistas/zona.js';
 import { fijarBusqueda } from './vistas/buscar.js';
-import { mostrarAnuncio } from './lib/anuncio.js';
 import * as Fund from './lib/fundadores.js';
 import * as Campana from './lib/campana.js';
 import { enPantalla } from './vistas/componentes.js';
@@ -71,13 +70,16 @@ const ctx = {
   volverA: '',
   despuesDeCuenta: '',
   campana: 0,
+  // El número de avisos nuevos aparece en la campana, en "Actividad" de la barra y en el menú de escritorio.
   actualizarCampana(n) {
     ctx.campana = n;
-    const b = document.querySelector('[data-campana]');
-    if (!b) return;
-    b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
-    b.parentElement.setAttribute('aria-label', n ? `Notificaciones, ${n} nuevas` : 'Notificaciones');
+    document.querySelectorAll('[data-campana]').forEach((b) => {
+      b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
+      const el = b.closest('a, button');
+      if (el) el.setAttribute('aria-label', n ? `Actividad, ${n} ${n === 1 ? 'aviso nuevo' : 'avisos nuevos'}` : 'Actividad');
+    });
   },
+  abrirPublicar,
   // Cuenta lo nuevo para la campanita. Usa lo guardado si es reciente (lib/campana.js) y descarta la
   // respuesta si en el medio cambió la cuenta.
   async contarNotificaciones({ forzar = false } = {}) {
@@ -93,25 +95,31 @@ const ctx = {
   avisarActividad() { Campana.invalidar(); ctx.contarNotificaciones({ forzar: true }); },
 };
 
+// Cabecera: marca, zona elegida a mano y buscador. En el celular solo se ve en el inicio (las demás
+// pantallas tienen su propia barra con "volver"); al bajar queda fijo solo el buscador.
+// En la compu suma el menú de secciones (no hay barra inferior).
+const SECCIONES = [
+  ['inicio', 'Inicio', 'casa'], ['buscar', 'Explorar', 'buscar'], ['tiendas', 'Tiendas', 'tienda'],
+  ['solicitar', 'Pedir algo', 'megafono'], ['notificaciones', 'Actividad', 'campana'], ['cuenta', 'Cuenta', 'usuario'],
+];
 function pintarCabecera() {
   const lugar = esc(ctx.zona.localidad || ctx.zona.provincia || 'Todo el país');
   $('#top').innerHTML = `<div class="top-in">
-    <div class="top-fila">
-      <a class="marca marca-logo" href="#inicio" aria-label="Pekeron, inicio"><img src="icons/logo-horizontal-crema.png" alt="Pekeron" width="135" height="24"></a>
-      <nav class="top-links" aria-label="Secciones">
-        <a href="#categorias">Categorías</a><a href="#solicitar">Solicitar</a><a href="#tiendas">Tiendas</a><a href="#publicar">Vender</a><a href="#cuenta">Mi cuenta</a>
-      </nav>
-      <a class="btn-ico campana" href="#notificaciones" aria-label="Notificaciones">${ico('campana')}<span class="campana-num" data-campana hidden></span></a>
-    </div>
-    <form class="top-buscar" role="search" data-top-buscar>
-      ${ico('buscar')}<input type="search" name="q" placeholder="Buscar productos, tiendas o servicios" aria-label="Buscar productos, tiendas o servicios" autocomplete="off" enterkeyhint="search">
-    </form>
-    <div class="zona-fila">
-      <button class="zona" data-zona>${ico('ubicacion')}<span>${lugar}</span>${ico('abajo', 'zona-flecha')}</button>
-      <button class="zona-pill" data-zona>${ico('ubicacion')} Cambiar zona</button>
-    </div>
+      <a class="marca-logo" href="#inicio" aria-label="Pekeron, ir al inicio"><img class="marca-img" src="icons/logo-pekeron-azul.png" alt="" width="122" height="30"></a>
+      <div class="top-acc">
+        <nav class="top-links" aria-label="Secciones">
+          ${SECCIONES.map(([h, t, i]) => `<a href="#${h}" data-sec="${h}">${h === 'notificaciones' ? `<span class="tab-ico">${ico(i)}<span class="num-aviso" data-campana hidden></span></span>` : ''}${t}</a>`).join('')}
+          <button type="button" class="btn-publicar" data-publicar>${ico('mas')} Publicar</button>
+        </nav>
+        <a class="btn-ico campana" href="#notificaciones" aria-label="Actividad">${ico('campana')}<span class="num-aviso" data-campana hidden></span></a>
+      </div>
+      <button class="zona" type="button" data-zona aria-label="Zona: ${lugar}. Cambiar zona">${ico('ubicacion')}<span>${lugar}</span>${ico('abajo', 'zona-flecha')}</button>
+      <form class="top-buscar" role="search" data-top-buscar>
+        ${ico('buscar')}<input type="search" name="q" placeholder="¿Qué estás buscando?" aria-label="¿Qué estás buscando?" autocomplete="off" enterkeyhint="search">
+      </form>
   </div>`;
-  $('#top').querySelectorAll('[data-zona]').forEach((b) => b.onclick = () => ctx.cambiarZona());
+  $('#top [data-zona]').onclick = () => ctx.cambiarZona();
+  $('#top [data-publicar]').onclick = abrirPublicar;
   $('#top [data-top-buscar]').onsubmit = (e) => {
     e.preventDefault();
     const q = String(new FormData(e.target).get('q') || '').trim();
@@ -119,6 +127,25 @@ function pintarCabecera() {
     fijarBusqueda({ q });
     ctx.ir('buscar');
   };
+  ctx.actualizarCampana(ctx.campana);
+  medirCabecera();
+}
+// Cuánto sube la cabecera hasta dejar fijo solo el buscador, y su alto (para las barras fijas en la compu).
+function medirCabecera() {
+  const top = $('#top'), f = top.querySelector('.top-buscar');
+  if (!f || !top.offsetHeight) return;
+  top.style.setProperty('--top-colapso', Math.max(0, f.offsetTop - 8) + 'px');
+  document.documentElement.style.setProperty('--alto-top', top.offsetHeight + 'px');
+}
+window.addEventListener('resize', medirCabecera);
+
+// "Publicar" abre dos caminos: vender algo o pedir lo que necesitás.
+function abrirPublicar() {
+  const { el, cerrar } = hoja(`
+    <a class="hoja-opcion" href="#publicar">${ico('etiqueta')}<span><strong>Vender un producto</strong><small>Publicalo gratis y sin comisiones. Te escriben directo.</small></span>${ico('derecha', 'chev')}</a>
+    <a class="hoja-opcion sol-op" href="#solicitar">${ico('megafono')}<span><strong>Pedir algo</strong><small>Contá qué buscás y recibí ofertas de comercios de tu zona.</small></span>${ico('derecha', 'chev')}</a>`,
+  { titulo: '¿Qué querés publicar?' });
+  el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => cerrar()));
 }
 
 // ---- Corazón de favoritos en las tarjetas ----
@@ -142,19 +169,27 @@ document.addEventListener('click', async (e) => {
   catch (er) { todos.forEach((x) => marcarFav(x, !si)); toast(er.message, 'error'); }
 }, true);
 
+// Barra inferior: Inicio / Buscar / Publicar / Actividad / Cuenta.
+const GRUPO = {
+  inicio: 'inicio', buscar: 'buscar', categoria: 'buscar', categorias: 'buscar', tiendas: 'buscar', tienda: 'buscar', producto: 'buscar',
+  publicar: 'publicar', editar: 'publicar', solicitar: 'publicar', notificaciones: 'notificaciones',
+};
+const SIN_TABBAR = ['producto', 'publicar', 'editar', 'solicitar', 'mi-tienda', 'perfil', 'ingresar', 'registrarse', 'entrar', 'registro-particular', 'registro-comercio', 'descargar'];
 function pintarTabbar(activa) {
-  const it = [
-    ['inicio', 'Inicio', 'casa'], ['categorias', 'Categorías', 'grilla'], ['publicar', 'Vender', 'mas'],
-    ['tiendas', 'Tiendas', 'tienda'], ['cuenta', 'Mi cuenta', 'usuario'],
-  ];
-  const grupo = { categoria: 'categorias', buscar: 'categorias', tienda: 'tiendas' };
-  const cuenta = ['panel', 'mis-productos', 'editar', 'mi-tienda', 'perfil', 'ingresar', 'registrarse', 'entrar', 'registro-particular', 'registro-comercio', 'consultados', 'favoritos', 'vistos', 'solicitar', 'oportunidades'];
-  const a = cuenta.includes(activa) ? 'cuenta' : grupo[activa] || activa;
+  const a = GRUPO[activa] || 'cuenta';
+  const it = [['inicio', 'Inicio', 'casa'], ['buscar', 'Buscar', 'buscar'], ['publicar', 'Publicar', 'publicar'], ['notificaciones', 'Actividad', 'campana'], ['cuenta', 'Cuenta', 'usuario']];
   $('#tabbar').innerHTML = it.map(([h, t, i]) => {
-    const on = a === h;
-    return `<a href="#${h}" class="${h === 'publicar' ? 'tab-vender ' : ''}${on ? 'activa' : ''}" ${on ? 'aria-current="page"' : ''}>
-      <span class="tab-ico">${ico(i)}</span><span>${t}</span></a>`;
+    const cur = a === h ? 'aria-current="page"' : '';
+    if (h === 'publicar') return `<button type="button" class="tab-item tab-publicar" data-publicar ${cur} aria-haspopup="dialog"><span class="tab-ico">${ico(i)}</span><span>${t}</span></button>`;
+    return `<a href="#${h}" class="tab-item" ${cur}><span class="tab-ico">${ico(i)}${h === 'notificaciones' ? '<span class="num-aviso" data-campana hidden></span>' : ''}</span><span>${t}</span></a>`;
   }).join('');
+  $('#tabbar [data-publicar]').onclick = abrirPublicar;
+  document.querySelectorAll('#top [data-sec]').forEach((x) => {
+    const sec = ['tiendas', 'tienda'].includes(activa) ? 'tiendas' : activa === 'solicitar' ? 'solicitar' : a;
+    const on = x.dataset.sec === sec;
+    if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
+  ctx.actualizarCampana(ctx.campana);
 }
 
 let turno = 0;
@@ -171,6 +206,9 @@ async function mostrar() {
   }
   pintarTabbar(nombre);
   document.body.classList.toggle('vista-limpia', nombre === 'entrar');
+  document.body.classList.toggle('cab-oculta', nombre !== 'inicio');
+  document.body.classList.toggle('sin-tabbar', SIN_TABBAR.includes(nombre));
+  if (nombre === 'inicio') requestAnimationFrame(medirCabecera);
   const root = $('#app');
   try {
     const m = await RUTAS[nombre]();
@@ -208,7 +246,14 @@ async function arrancar() {
   pintarCabecera();
   revisarInstalacion();
   ctx.d.auth.alCambiar(() => { favIds = null; Campana.limpiar(); ctx.actualizarCampana(0); Fund.reclamar(ctx); pintarCabecera(); ctx.contarNotificaciones(); });
-  window.addEventListener('hashchange', mostrar);
+  // Profundidad de navegación dentro de la app: "volver" usa el historial solo si hay a dónde volver adentro.
+  let prof = (history.state && history.state.pk) || 0;
+  if (!history.state) history.replaceState({ pk: 0 }, '');
+  window.addEventListener('hashchange', () => {
+    if (history.state && typeof history.state.pk === 'number') prof = history.state.pk;
+    else history.replaceState({ pk: ++prof }, '');
+    mostrar();
+  });
   document.addEventListener('click', (e) => { if (e.target.closest('[data-instalar]') && !e.target.closest('#top')) abrirInstalar(); });
   mostrar();
   // Vendedores Fundadores: se cargan aparte (no frenan la primera pantalla); si hay alguno, se repinta
@@ -228,7 +273,8 @@ async function arrancar() {
     history.replaceState(null, '', location.pathname + destino);
     if (qs.has('v')) window.dispatchEvent(new HashChangeEvent('hashchange'));
     else setTimeout(() => { if (!document.body.classList.contains('app-instalada')) abrirInstalar(); }, 1500);
-  } else setTimeout(() => mostrarAnuncio(ctx), 900);
+  }
+  // Ya no se muestra un anuncio al abrir: las novedades de Pekeron quedan en Actividad.
   setTimeout(() => ctx.contarNotificaciones(), 2500);
   // Campanita: al abrir, cada 10 min con la app visible y al volver a la app (por ejemplo desde WhatsApp).
   // Si lo guardado es reciente no se lee nada; en segundo plano no se consulta.

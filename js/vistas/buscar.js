@@ -1,18 +1,33 @@
-// Búsqueda y listado por categoría, con filtros.
-import { esc } from '../lib/util.js';
+// Buscar / explorar: escritura natural (sin acentos ni mayúsculas que importen), categorías, filtros reales
+// (condición, precio, talle en ropa, zona y orden) con chips activos y búsquedas recientes de este dispositivo.
+import { esc, normalizar } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
+import { hoja } from '../lib/dom.js';
 import { CATEGORIAS, categoria } from '../datos/catalogo.js';
 import { grilla, vacio } from './componentes.js';
 
-const est = { q: '', categoria: '', sub: '', estado: '', orden: 'recientes', zona: false };
-export function fijarBusqueda(c) { Object.assign(est, { q: '', categoria: '', sub: '', estado: '', orden: 'recientes', zona: false }, c); }
+const VACIO = { q: '', categoria: '', sub: '', estado: '', orden: 'recientes', zona: false, min: '', max: '', talle: '' };
+const est = { ...VACIO };
+export function fijarBusqueda(c) { Object.assign(est, VACIO, c); }
+
+// Búsquedas recientes: solo en este navegador, máximo 6.
+const CLAVE_REC = 'feria.busquedas';
+function recientes() { try { return JSON.parse(localStorage.getItem(CLAVE_REC) || '[]').slice(0, 6); } catch { return []; } }
+function guardarReciente(q) {
+  if (!q || q.length < 2) return;
+  const l = [q, ...recientes().filter((x) => normalizar(x) !== normalizar(q))].slice(0, 6);
+  try { localStorage.setItem(CLAVE_REC, JSON.stringify(l)); } catch { /* nada */ }
+}
+
+const ORDENES = { recientes: 'Más recientes', 'precio-asc': 'Menor precio', 'precio-desc': 'Mayor precio' };
+const fmt = (n) => '$' + Number(n).toLocaleString('es-AR');
 
 export async function vista(root, r, ctx) {
   // La categoría la define la dirección: #categoria-ropa la fija, #buscar la limpia.
   // #categoria-ropa~Zapatillas abre la categoría con la subcategoría ya elegida.
   const [cId, subRuta] = r.nombre === 'categoria' ? r.param.split('~') : [''];
   const catRuta = categoria(cId) ? cId : '';
-  if (est.categoria !== catRuta) Object.assign(est, { categoria: catRuta, sub: '' });
+  if (est.categoria !== catRuta) Object.assign(est, { categoria: catRuta, sub: '', talle: '' });
   if (subRuta !== undefined && catRuta) {
     const s = decodeURIComponent(subRuta);
     est.sub = categoria(catRuta).subs.includes(s) ? s : '';
@@ -22,50 +37,129 @@ export async function vista(root, r, ctx) {
 
   root.innerHTML = `
   <div class="buscar-cab">
-    <form class="buscador buscador-claro" role="search" data-f>
-      ${ico('buscar')}
-      <input type="search" name="q" value="${esc(est.q)}" placeholder="¿Qué estás buscando?" aria-label="Buscar productos" autocomplete="off" enterkeyhint="search">
-      <button class="btn btn-pri btn-chico" type="submit">Buscar</button>
+    <h1 class="sr">${cat ? esc(cat.nombre) : 'Buscar'}</h1>
+    <form class="buscador" role="search" data-f>
+      <label class="buscador-campo">${ico('buscar')}<span class="sr">¿Qué estás buscando?</span>
+        <input type="search" name="q" value="${esc(est.q)}" placeholder="¿Qué estás buscando?" autocomplete="off" enterkeyhint="search">
+        <button class="btn-ico" type="button" data-limpiar-q aria-label="Borrar búsqueda" ${est.q ? '' : 'hidden'}>${ico('cerrar')}</button>
+      </label>
+      <button class="btn-filtros" type="button" data-filtros aria-haspopup="dialog">${ico('filtro')}<span>Filtros</span><b data-nfiltros hidden></b></button>
     </form>
     <div class="chips" role="group" aria-label="Categoría">
-      <button class="chip ${!est.categoria ? 'on' : ''}" data-cat="" aria-pressed="${!est.categoria}">Todas</button>
-      ${CATEGORIAS.map((c) => `<button class="chip ${est.categoria === c.id ? 'on' : ''}" data-cat="${c.id}" aria-pressed="${est.categoria === c.id}">${esc(c.nombre)}</button>`).join('')}
+      <button class="chip" data-cat="" aria-pressed="${!est.categoria}">Todas</button>
+      ${CATEGORIAS.map((c) => `<button class="chip" data-cat="${c.id}" aria-pressed="${est.categoria === c.id}">${ico(c.icono)}${esc(c.corto || c.nombre)}</button>`).join('')}
     </div>
-    ${cat ? `<div class="chips chips-sub" role="group" aria-label="Subcategoría">
-      <button class="chip chip-sub ${!est.sub ? 'on' : ''}" data-sub="" aria-pressed="${!est.sub}">Todo ${esc(cat.nombre.toLowerCase())}</button>
-      ${cat.subs.map((s) => `<button class="chip chip-sub ${est.sub === s ? 'on' : ''}" data-sub="${esc(s)}" aria-pressed="${est.sub === s}">${esc(s)}</button>`).join('')}</div>` : ''}
-    <div class="filtros">
-      <label class="sel-mini"><span class="sr">Estado</span><select data-estado>
-        <option value="">Nuevo y usado</option><option value="nuevo" ${est.estado === 'nuevo' ? 'selected' : ''}>Solo nuevo</option><option value="usado" ${est.estado === 'usado' ? 'selected' : ''}>Solo usado</option></select></label>
-      <label class="sel-mini"><span class="sr">Ordenar</span><select data-orden>
-        <option value="recientes">Más recientes</option><option value="precio-asc" ${est.orden === 'precio-asc' ? 'selected' : ''}>Menor precio</option><option value="precio-desc" ${est.orden === 'precio-desc' ? 'selected' : ''}>Mayor precio</option></select></label>
-      ${lugar ? `<label class="toggle"><input type="checkbox" data-zona ${est.zona ? 'checked' : ''}><span>Solo ${esc(lugar)}</span></label>` : ''}
-    </div>
+    ${cat ? `<div class="chips" role="group" aria-label="Subcategoría">
+      <button class="chip chip-sub" data-sub="" aria-pressed="${!est.sub}">Todo</button>
+      ${cat.subs.map((s) => `<button class="chip chip-sub" data-sub="${esc(s)}" aria-pressed="${est.sub === s}">${esc(s)}</button>`).join('')}</div>` : ''}
+    <div class="chips" data-activos role="group" aria-label="Filtros aplicados" hidden></div>
   </div>
-  <div data-res><div class="cargando">Buscando…</div></div>`;
+  <div data-res aria-live="polite"><div class="cargando">Buscando…</div></div>`;
 
-  const f = root.querySelector('[data-f]');
-  f.onsubmit = (e) => { e.preventDefault(); est.q = String(new FormData(f).get('q') || '').trim(); resultados(); };
+  const f = root.querySelector('[data-f]'), input = f.q, limpiarQ = root.querySelector('[data-limpiar-q]');
+  // Busca al terminar de escribir (no en cada tecla) o al tocar "buscar" en el teclado.
+  let espera = 0;
+  input.addEventListener('input', () => {
+    limpiarQ.hidden = !input.value;
+    clearTimeout(espera);
+    espera = setTimeout(() => { const q = input.value.trim(); if (q !== est.q && (q.length >= 2 || !q)) { est.q = q; resultados(); } }, 450);
+  });
+  f.onsubmit = (e) => { e.preventDefault(); clearTimeout(espera); est.q = input.value.trim(); input.blur(); guardarReciente(est.q); resultados(); };
+  limpiarQ.onclick = () => { input.value = ''; limpiarQ.hidden = true; est.q = ''; input.focus(); resultados(); };
   root.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => {
-    est.categoria = b.dataset.cat; est.sub = '';
-    const h = est.categoria ? 'categoria-' + est.categoria : 'buscar';
-    ctx.ir(h);
+    est.categoria = b.dataset.cat; est.sub = ''; est.talle = '';
+    ctx.ir(est.categoria ? 'categoria-' + est.categoria : 'buscar');
   });
   root.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => { est.sub = b.dataset.sub; ctx.ir('categoria-' + est.categoria + (est.sub ? '~' + encodeURIComponent(est.sub) : '')); });
-  root.querySelector('[data-estado]').onchange = (e) => { est.estado = e.target.value; resultados(); };
-  root.querySelector('[data-orden]').onchange = (e) => { est.orden = e.target.value; resultados(); };
-  const z = root.querySelector('[data-zona]');
-  if (z) z.onchange = () => { est.zona = z.checked; resultados(); };
+  root.querySelector('[data-filtros]').onclick = () => abrirFiltros();
+  // Lleva la categoría elegida a la vista.
+  root.querySelector('[data-cat][aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 
+  function activos() {
+    const l = [];
+    if (est.estado) l.push(['estado', est.estado === 'nuevo' ? 'Nuevo' : 'Usado']);
+    if (est.min || est.max) l.push(['precio', est.min && est.max ? `${fmt(est.min)} a ${fmt(est.max)}` : est.min ? `Desde ${fmt(est.min)}` : `Hasta ${fmt(est.max)}`]);
+    if (est.talle) l.push(['talle', 'Talle ' + est.talle]);
+    if (est.zona && lugar) l.push(['zona', 'En ' + lugar]);
+    return l;
+  }
+  function pintarActivos() {
+    const box = root.querySelector('[data-activos]'), l = activos(), n = root.querySelector('[data-nfiltros]');
+    n.hidden = !l.length; n.textContent = l.length;
+    box.hidden = !l.length;
+    box.innerHTML = l.map(([k, t]) => `<button class="chip chip-quitar" data-quitar="${k}" aria-label="Quitar filtro: ${esc(t)}">${esc(t)}${ico('cerrar')}</button>`).join('')
+      + (l.length > 1 ? '<button class="chip" data-quitar="todo">Limpiar todo</button>' : '');
+    box.querySelectorAll('[data-quitar]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.quitar;
+      if (k === 'estado' || k === 'todo') est.estado = '';
+      if (k === 'precio' || k === 'todo') { est.min = ''; est.max = ''; }
+      if (k === 'talle' || k === 'todo') est.talle = '';
+      if (k === 'zona' || k === 'todo') est.zona = false;
+      resultados();
+    });
+  }
+
+  function abrirFiltros() {
+    const conTalle = cat && cat.variantes;
+    const { el, cerrar } = hoja(`<form class="form filtros-hoja" data-ff>
+      <fieldset class="segmento"><legend>Condición</legend>
+        ${[['', 'Todos'], ['nuevo', 'Nuevo'], ['usado', 'Usado']].map(([v, t]) => `<label><input type="radio" name="estado" value="${v}" ${est.estado === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+      </fieldset>
+      <fieldset><legend>Precio (ARS)</legend><div class="dos-col">
+        <div class="campo"><label for="fi-min" class="sr">Mínimo</label><div class="con-prefijo"><span>$</span><input id="fi-min" name="min" type="number" inputmode="numeric" min="0" step="1" placeholder="Mínimo" value="${esc(est.min)}"></div></div>
+        <div class="campo"><label for="fi-max" class="sr">Máximo</label><div class="con-prefijo"><span>$</span><input id="fi-max" name="max" type="number" inputmode="numeric" min="0" step="1" placeholder="Máximo" value="${esc(est.max)}"></div></div>
+      </div></fieldset>
+      ${conTalle ? `<div class="campo"><label for="fi-talle">Talle</label><input id="fi-talle" name="talle" maxlength="10" placeholder="Ej.: 39 o M" value="${esc(est.talle)}"><small class="ayuda">Muestra productos que tienen ese talle cargado.</small></div>` : ''}
+      ${lugar ? `<label class="interruptor"><span><strong>Solo en ${esc(lugar)}</strong><small>La zona que elegiste arriba.</small></span><input type="checkbox" role="switch" name="zona" ${est.zona ? 'checked' : ''}></label>` : ''}
+      <div class="campo"><label for="fi-orden">Ordenar por</label><select id="fi-orden" name="orden">${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <p class="error" data-err role="alert"></p>
+      <div class="filtros-acc"><button class="btn btn-sec" type="button" data-limpiar>Limpiar</button><button class="btn btn-pri" type="submit">Ver resultados</button></div>
+    </form>`, { titulo: 'Filtros' });
+    const ff = el.querySelector('[data-ff]');
+    ff.querySelector('[data-limpiar]').onclick = () => { Object.assign(est, { estado: '', min: '', max: '', talle: '', zona: false, orden: 'recientes' }); cerrar(); resultados(); };
+    ff.onsubmit = (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(ff));
+      const min = v.min ? Math.max(0, Math.round(+v.min)) : '', max = v.max ? Math.max(0, Math.round(+v.max)) : '';
+      if (min !== '' && max !== '' && min > max) { ff.querySelector('[data-err]').textContent = 'El mínimo no puede ser mayor que el máximo.'; return; }
+      Object.assign(est, { estado: v.estado || '', min: min === '' ? '' : String(min), max: max === '' ? '' : String(max), talle: (v.talle || '').trim(), zona: !!v.zona, orden: v.orden || 'recientes' });
+      cerrar(); resultados();
+    };
+  }
+
+  let turno = 0;
   async function resultados() {
+    const n = ++turno;
+    pintarActivos();
     const box = root.querySelector('[data-res]');
     const filtro = { q: est.q, categoria: est.categoria, sub: est.sub, estado: est.estado, orden: est.orden };
     if (est.zona) { if (ctx.zona.localidad) filtro.localidad = ctx.zona.localidad; else filtro.provincia = ctx.zona.provincia; }
-    const l = await ctx.d.listar(filtro);
-    const titulo = est.q ? `“${esc(est.q)}”` : est.sub ? esc(est.sub) : cat ? esc(cat.nombre) : 'Todas las publicaciones';
-    box.innerHTML = l.length
-      ? `<p class="res-cab"><strong>${titulo}</strong> · ${l.length} ${l.length === 1 ? 'resultado' : 'resultados'}</p>${grilla(l)}`
-      : vacio('No encontramos publicaciones', est.q || est.categoria ? 'Probá con otras palabras o sacá algún filtro.' : 'Todavía no hay nada publicado.', '<a class="btn btn-pri" href="#solicitar">Solicitar lo que necesito</a><a class="btn btn-sec" href="#publicar">Publicar algo</a>');
+    let l;
+    try { l = await ctx.d.listar(filtro); }
+    catch (e) {
+      if (n !== turno) return;
+      box.innerHTML = `<div class="vacio">${ico('actualizar', 'vacio-ico')}<strong>No pudimos buscar</strong><p>Revisá tu conexión e intentá de nuevo.</p><button class="btn btn-pri" data-otra>Reintentar</button></div>`;
+      box.querySelector('[data-otra]').onclick = resultados; return;
+    }
+    if (n !== turno || !box.isConnected) return;
+    // Filtros que se aplican sobre lo que ya trajo la consulta (sin lecturas extra).
+    if (est.min) l = l.filter((p) => Number(p.precio) >= Number(est.min));
+    if (est.max) l = l.filter((p) => Number(p.precio) <= Number(est.max));
+    if (est.talle) l = l.filter((p) => ((p.variantes && p.variantes.talles) || []).some((t) => normalizar(t) === normalizar(est.talle)));
+    const titulo = est.q ? `“${esc(est.q)}”` : est.sub ? esc(est.sub) : cat ? esc(cat.nombre) : 'Todo';
+    const rec = !est.q && !cat ? recientes() : [];
+    const cabecera = `
+      ${!est.q && !cat ? `<div class="pad" style="padding-top:14px"><div class="explorar-links"><a href="#categorias">${ico('grilla')} Todas las categorías</a><a href="#tiendas">${ico('tienda')} Tiendas</a></div>
+        ${rec.length ? `<div class="recientes" style="margin-top:12px"><span class="txt-sec">Buscaste hace poco</span>${rec.map((q) => `<button class="chip chip-sub" data-rec="${esc(q)}">${ico('historial')}${esc(q)}</button>`).join('')}</div>` : ''}</div>` : ''}`;
+    box.innerHTML = cabecera + (l.length
+      ? `<div class="res-cab"><span><strong>${titulo}</strong> · ${l.length} ${l.length === 1 ? 'resultado' : 'resultados'}</span>
+          <label><span class="sr">Ordenar por</span><select data-orden>${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>${grilla(l)}`
+      : vacio(est.q || est.categoria || activos().length ? 'No encontramos lo que buscás' : 'Todavía no hay publicaciones',
+        est.q || est.categoria || activos().length ? 'Probá con otras palabras, sacá algún filtro o pedilo: los comercios de tu zona te pueden ofrecer.' : 'Pedí lo que necesitás o publicá algo para vender.',
+        `<div class="fila-btns"><a class="btn btn-pri" href="#solicitar">Pedir algo</a>${activos().length ? '<button class="btn btn-sec" data-quitar-todo>Quitar filtros</button>' : '<a class="btn btn-sec" href="#publicar">Vender</a>'}</div>`, 'buscar'));
+    box.querySelector('[data-orden]')?.addEventListener('change', (e) => { est.orden = e.target.value; resultados(); });
+    box.querySelector('[data-quitar-todo]')?.addEventListener('click', () => { Object.assign(est, { estado: '', min: '', max: '', talle: '', zona: false }); resultados(); });
+    box.querySelectorAll('[data-rec]').forEach((b) => b.onclick = () => { est.q = b.dataset.rec; input.value = est.q; limpiarQ.hidden = false; resultados(); });
   }
   await resultados();
 }

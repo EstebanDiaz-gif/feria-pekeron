@@ -1,108 +1,71 @@
-// Inicio: carrusel, categorías, cartel para negocios, Fundadores, destacados, cerca tuyo, tiendas y lo más nuevo.
+// Inicio / Explorar: el catálogo primero. Un llamado compacto para pedir lo que no aparece,
+// categorías, "Cerca tuyo", destacados reales, tiendas y lo más nuevo. Sin banners grandes ni carrusel.
 import { esc } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
-import { ilus } from '../lib/ilustraciones.js';
 import { CATEGORIAS } from '../datos/catalogo.js';
-import { linkGestion, banners } from '../config.js';
+import { linkGestion } from '../config.js';
 import { grilla, seccion, vacio, avatar } from './componentes.js';
 import { fijarBusqueda } from './buscar.js';
 import * as Fund from '../lib/fundadores.js';
 
-// Categorías que se muestran en el inicio (nombre corto). El resto está en "Más".
-const ATAJOS = [
-  { id: 'ropa', t: 'Ropa y calzado' }, { id: 'tecnologia', t: 'Tecnología' }, { id: 'hogar', t: 'Hogar' },
-  { id: 'deportes', t: 'Deportes' }, { id: 'belleza', t: 'Belleza' }, { id: 'almacen', t: 'Almacén' },
-];
-
-let timer = 0;
+// Orden de las categorías en el inicio (las más buscadas primero). Todas siguen en "Ver todas".
+const ORDEN = ['ropa', 'tecnologia', 'hogar', 'almacen', 'deportes', 'belleza', 'vehiculos', 'bebes', 'herramientas', 'mascotas', 'servicios'];
 
 export async function vista(root, _r, ctx) {
-  clearInterval(timer);
   const { d, zona } = ctx;
-  const [destacadas, cerca, recientes, tiendas] = await Promise.all([
-    d.listar({ soloDestacadas: true, limite: 8 }),
-    zona.localidad ? d.listar({ localidad: zona.localidad, limite: 8 }) : zona.provincia ? d.listar({ provincia: zona.provincia, limite: 8 }) : Promise.resolve([]),
-    d.listar({ limite: 12 }),
-    d.listarTiendas({ limite: 12 }),
-  ]);
-  // Productos de Vendedores Fundadores (sección destacada).
-  const deFundadores = Fund.uids().size
-    ? (await d.listar({})).filter((p) => Fund.esFundador(p.uid)).slice(0, 8) : [];
   const lugar = zona.localidad || zona.provincia;
+  const filtroZona = zona.localidad ? { localidad: zona.localidad } : zona.provincia ? { provincia: zona.provincia } : null;
+  let destacadas = [], cerca = [], recientes = [], tiendas = [], error = false;
+  try {
+    [destacadas, cerca, recientes, tiendas] = await Promise.all([
+      d.listar({ soloDestacadas: true, limite: 10 }),
+      filtroZona ? d.listar({ ...filtroZona, limite: 10 }) : Promise.resolve([]),
+      d.listar({ limite: 10 }),
+      d.listarTiendas({ limite: 12 }),
+    ]);
+  } catch (e) { console.warn('inicio', e); error = true; }
+  // Productos de Vendedores Fundadores (insignia real, con número asignado).
+  const deFundadores = !error && Fund.uids().size ? (await d.listar({}).catch(() => [])).filter((p) => Fund.esFundador(p.uid)).slice(0, 10) : [];
+  // "Lo más nuevo" sin repetir lo que ya está en "Cerca tuyo".
+  const yaCerca = new Set(cerca.map((p) => p.id));
+  const nuevos = recientes.filter((p) => !yaCerca.has(p.id));
 
-  root.innerHTML = `
-  <a class="ronda-solicitar" href="#solicitar">
-    <span class="ronda-cta-icon">${ico('chat')}</span><span><strong>¿No encontrás lo que buscás?</strong><small>Publicá lo que necesitás y los comercios de tu zona te ofrecen.</small></span>${ico('derecha')}
+  root.innerHTML = `<div class="inicio">
+  <h1 class="sr">Pekeron: comprá y vendé cerca</h1>
+  <a class="pedilo" href="#solicitar">
+    <span class="pedilo-txt"><strong>¿No lo encontrás?</strong><small>Publicá lo que necesitás y te ofrecen los comercios de tu zona.</small></span>
+    <span class="btn btn-sol btn-chico" aria-hidden="true">Pedilo acá</span>
   </a>
-  <section class="carrusel" aria-roledescription="carrusel" aria-label="Novedades">
-    <div class="carrusel-pista" data-pista>
-      ${banners.map((b, i) => {
-        const ext = /^https:\/\//.test(b.link);
-        return `<a class="banner tema-${esc(b.tema)}" href="${esc(b.link)}" ${ext ? 'target="_blank" rel="noopener"' : ''} aria-roledescription="diapositiva" aria-label="${i + 1} de ${banners.length}: ${esc(b.titulo)}">
-          <span class="banner-in"><span class="banner-txt"><strong>${esc(b.titulo)}</strong><span>${esc(b.texto)}</span><span class="banner-btn">${esc(b.boton)} ${ico('derecha')}</span></span>
-          <span class="banner-arte" aria-hidden="true"><span class="anuncio-burbuja b1"></span><span class="anuncio-burbuja b2"></span><span class="banner-ico">${ico(b.icono)}</span></span></span>
-        </a>`;
-      }).join('')}
-    </div>
-    <div class="puntos" role="tablist" aria-label="Elegir novedad">${banners.map((b, i) => `<button role="tab" aria-label="Novedad ${i + 1}" data-punto="${i}" class="${i ? '' : 'on'}"></button>`).join('')}</div>
-  </section>
 
-  <nav class="cats-grid" aria-label="Categorías">
-    <a class="cg" href="#buscar"><span class="cg-ico" style="background:#E8EEFF">${ilus('grilla')}</span><span>Todas</span></a>
-    ${ATAJOS.map((a) => { const c = CATEGORIAS.find((x) => x.id === a.id); return `<a class="cg" href="#categoria-${c.id}"><span class="cg-ico" style="background:${c.bg}">${ilus(c.icono)}</span><span>${esc(a.t)}</span></a>`; }).join('')}
-    <a class="cg" href="#categorias"><span class="cg-ico" style="background:#EEF0F4">${ilus('caja')}</span><span>Más</span></a>
+  <nav class="cats-fila" aria-label="Categorías">
+    ${ORDEN.map((id) => { const c = CATEGORIAS.find((x) => x.id === id); return `<a class="cat-tile" href="#categoria-${c.id}"><span class="cat-ico">${ico(c.icono)}</span><span>${esc(c.corto || c.nombre)}</span></a>`; }).join('')}
+    <a class="cat-tile todas" href="#categorias"><span class="cat-ico">${ico('grilla')}</span><span>Ver todas</span></a>
   </nav>
 
-  <a class="negocio" href="#publicar">
-    <span class="negocio-ilus">${ilus('tienda')}</span>
-    <span class="negocio-txt"><strong>Mostrá tu negocio gratis</strong>
-      <span>Creá tu tienda, publicá tus productos y llegá a más clientes.</span>
-      <span class="btn btn-amarillo btn-chico">Publicar gratis ${ico('derecha')}</span></span>
-  </a>
+  ${error ? `<div class="vacio">${ico('actualizar', 'vacio-ico')}<strong>No pudimos cargar el catálogo</strong><p>Revisá tu conexión e intentá de nuevo.</p><button class="btn btn-pri" data-reintentar>Reintentar</button></div>` : ''}
 
-  ${ctx.usuario && Fund.esFundador(ctx.usuario.uid) ? '' : Fund.cartelCupo()}
-  ${deFundadores.length ? seccion("⭐ De Vendedores Fundadores", grilla(deFundadores)) : ''}
+  ${lugar && cerca.length ? seccion('Cerca tuyo', grilla(cerca), '<button class="link-btn" data-accion="cerca">Ver todo</button>') : ''}
   ${destacadas.length ? seccion('Destacados', grilla(destacadas)) : ''}
-
-  ${lugar && cerca.length ? seccion(`🔥 Cerca tuyo · ${lugar}`, grilla(cerca), '<button class="link-btn" data-accion="cerca">Ver todo ›</button>') : ''}
+  ${deFundadores.length ? seccion('De Vendedores Fundadores', grilla(deFundadores)) : ''}
 
   ${tiendas.length ? seccion('Tiendas', `<div class="tiendas-fila">${tiendas.slice(0, 12).map((t) => `
       <a class="tienda-mini" href="#tienda-${esc(t.slug)}">${avatar(t, 'avatar-l')}<span>${esc(t.nombre)}</span>
-      ${t.origen === 'gestion' ? `<small>${ico('check')} Pekeron Gestión</small>` : ''}</a>`).join('')}</div>`, '<a href="#tiendas">Ver todas</a>') : ''}
+      <small>${esc(t.localidad || '')}</small></a>`).join('')}</div>`, '<a href="#tiendas">Ver todas</a>') : ''}
 
-  ${recientes.length ? seccion('Lo más nuevo', grilla(recientes), '<a href="#buscar">Ver todo ›</a>') : seccion('Lo más nuevo',
-    vacio('Todavía no hay publicaciones', 'Pekeron recién arranca. Podés ser de los primeros en publicar.', '<a class="btn btn-pri" href="#publicar">Publicar gratis</a>'))}
+  ${nuevos.length ? seccion('Lo más nuevo', grilla(nuevos), '<a href="#buscar">Ver todo</a>')
+    : !error && !cerca.length ? `<div class="pad">${vacio('Todavía no hay publicaciones' + (lugar ? ' en ' + lugar : ''),
+      'Podés cambiar de zona, pedir lo que necesitás o ser de los primeros en publicar.',
+      `<div class="fila-btns"><a class="btn btn-pri" href="#solicitar">Pedir algo</a><a class="btn btn-sec" href="#publicar">Vender</a><button class="btn btn-sec" data-cambiar-zona>Cambiar zona</button></div>`, 'bolsa')}</div>` : ''}
 
-  <button class="banner-app" data-instalar>
-    <img src="icons/icon-192.png" alt="" width="44" height="44">
-    <span><strong>Descargá la app de Pekeron</strong><span>Gratis y ocupa poco espacio</span></span>
-    <span class="btn btn-amarillo btn-chico">Descargar</span>
-  </button>
+  <a class="vender-cta" href="#publicar">${ico('etiqueta')}<span><strong>¿Tenés algo para vender?</strong><small>Publicar es gratis y sin comisiones.</small></span>${ico('derecha', 'chev')}</a>
 
   <footer class="pie">
-    <a href="${esc(linkGestion)}" rel="noopener">¿Tenés un negocio? Conocé <b>Pekeron Gestión</b>: controlá tu negocio desde el celular.</a>
+    <a href="${esc(linkGestion)}" rel="noopener">¿Tenés un negocio? Conocé Pekeron Gestión</a>
+    <button class="btn-link" type="button" data-instalar>Instalar Pekeron en este dispositivo</button>
     <span>Pekeron · Hecho en Tucumán, Argentina</span>
-  </footer>`;
+  </footer></div>`;
 
-  root.querySelectorAll('[data-accion]').forEach((b) => b.onclick = () => {
-    fijarBusqueda(b.dataset.accion === 'cerca' ? { zona: true } : { estado: 'usado' });
-    ctx.ir('buscar');
-  });
-
-  // Carrusel: desliza con el dedo, puntos clickeables y pasa solo cada 5 s (se frena si el usuario lo toca).
-  const pista = root.querySelector('[data-pista]');
-  const puntos = [...root.querySelectorAll('[data-punto]')];
-  const actual = () => Math.round(pista.scrollLeft / pista.clientWidth);
-  const ir = (i) => pista.scrollTo({ left: i * pista.clientWidth, behavior: 'smooth' });
-  pista.addEventListener('scroll', () => { const i = actual(); puntos.forEach((p, k) => p.classList.toggle('on', k === i)); }, { passive: true });
-  puntos.forEach((p) => p.onclick = () => ir(+p.dataset.punto));
-  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (banners.length > 1 && !quieto) {
-    timer = setInterval(() => {
-      if (!document.body.contains(pista)) { clearInterval(timer); return; }
-      if (document.hidden || document.body.classList.contains('sin-scroll')) return;
-      ir((actual() + 1) % banners.length);
-    }, 5000);
-    ['touchstart', 'pointerdown'].forEach((ev) => pista.addEventListener(ev, () => clearInterval(timer), { once: true, passive: true }));
-  }
+  root.querySelectorAll('[data-accion]').forEach((b) => b.onclick = () => { fijarBusqueda({ zona: true }); ctx.ir('buscar'); });
+  root.querySelector('[data-reintentar]')?.addEventListener('click', () => ctx.refrescar());
+  root.querySelector('[data-cambiar-zona]')?.addEventListener('click', () => ctx.cambiarZona());
 }
