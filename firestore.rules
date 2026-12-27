@@ -2,7 +2,11 @@ rules_version = '2';
 // Reglas de Firestore de Feria Pekerón (proyecto feria-pekeron; nunca el de Pekerón Gestión).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function logueado() { return request.auth != null; }
+    // Usuario verificador (fase 4.2): cuenta técnica del servidor de vinculación (functions/api/vinculo). Su uid va
+    // acá cuando se cree en Firebase Authentication; mientras diga PENDIENTE no existe ninguna cuenta con ese uid.
+    // No cuenta como "logueado": no puede tener perfil, publicar, ofertar, consultar ni leer datos privados de nadie.
+    function esVerificador() { return request.auth != null && request.auth.uid in ['VERIFICADOR-PENDIENTE']; }
+    function logueado() { return request.auth != null && !esVerificador(); }
     function esDueno(uid) { return logueado() && request.auth.uid == uid; }
     function texto(v, max) { return v is string && v.size() <= max; }
 
@@ -106,6 +110,53 @@ service cloud.firestore {
       allow read: if logueado() && resource.data.vendedor == request.auth.uid;
       allow delete: if logueado() && resource.data.vendedor == request.auth.uid;
       allow update: if false;
+    }
+
+    // ---------- Vínculos con Pekeron Gestión (fase 4.2) ----------
+    // vinculos/{id}: id = 'g_' + sid de Gestión (una tienda o sucursal por documento). Solo el verificador lo crea o
+    // lo cambia; el vendedor lo lee y puede darlo de baja. Un vínculo revocado o vencido no vuelve a 'verificado'
+    // salvo con una generación nueva (gen + 1), que el servidor solo usa después de una confirmación en Gestión.
+    function ahoraMs() { return request.time.toMillis(); }
+    function vinculoOk(v, id) {
+      return v.keys().hasOnly(['v', 'origen', 'sid', 'slug', 'uid', 'estado', 'gen', 'fg', 'por', 'creado', 'verificado', 'vence', 'cambio', 'motivo'])
+        && v.keys().hasAll(['v', 'origen', 'sid', 'slug', 'uid', 'estado', 'gen', 'fg', 'por', 'creado', 'verificado', 'vence', 'cambio', 'motivo'])
+        && v.v == 1 && v.origen == 'gestion' && texto(v.sid, 128) && v.sid.size() > 0 && id == 'g_' + v.sid
+        && texto(v.slug, 60) && texto(v.uid, 128) && v.uid.size() > 0
+        && v.estado in ['verificado', 'revocado', 'vencido'] && v.gen is int && v.gen >= 1
+        && texto(v.fg, 40) && texto(v.por, 64) && texto(v.motivo, 30)
+        && v.creado is int && v.verificado is int && v.vence is int && v.cambio is int;
+    }
+    function venceRazonable(v) { return v.vence <= ahoraMs() + 8 * 86400000; }
+    match /vinculos/{id} {
+      allow get: if esVerificador() || (logueado() && resource.data.uid == request.auth.uid);
+      allow list: if esVerificador() || (logueado() && resource.data.uid == request.auth.uid && request.query.limit <= 20);
+      allow create: if esVerificador() && vinculoOk(request.resource.data, id)
+        && request.resource.data.estado == 'verificado' && request.resource.data.gen == 1 && venceRazonable(request.resource.data);
+      allow update: if (esVerificador() && vinculoOk(request.resource.data, id) && request.resource.data.sid == resource.data.sid && (
+          // Autorización nueva (confirmada en Gestión): generación siguiente.
+          (request.resource.data.gen == resource.data.gen + 1 && request.resource.data.estado == 'verificado' && venceRazonable(request.resource.data))
+          // Misma generación: renovar (solo si todavía no venció) o dar de baja. Nada más cambia.
+          || (request.resource.data.gen == resource.data.gen && resource.data.estado == 'verificado'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'vence', 'cambio', 'motivo'])
+              && ((request.resource.data.estado == 'verificado' && resource.data.vence > ahoraMs() && venceRazonable(request.resource.data))
+                  || request.resource.data.estado in ['revocado', 'vencido']))))
+        // El vendedor puede desconectar su tienda.
+        || (logueado() && resource.data.uid == request.auth.uid && resource.data.estado == 'verificado'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'motivo', 'cambio'])
+            && request.resource.data.estado == 'revocado' && request.resource.data.motivo == 'vendedor' && request.resource.data.cambio is int);
+      allow delete: if false;
+    }
+    // Códigos pendientes (solo su hash) y contadores de intentos: únicamente el servidor.
+    match /vinculoPedidos/{h} {
+      allow get, list, delete: if esVerificador();
+      allow create: if esVerificador() && h.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['v', 'uid', 'sid', 'slug', 'nombre', 'email', 'n', 'creado', 'vence'])
+        && request.resource.data.vence is int && request.resource.data.vence <= ahoraMs() + 15 * 60000;
+      allow update: if false;
+    }
+    match /vinculoLimites/{h} {
+      allow read: if esVerificador();
+      allow write: if esVerificador() && request.resource.data.keys().hasOnly(['n', 'desde']) && request.resource.data.n is int;
     }
 
     // MVP: una solicitud por comprador, renovable después de cerrar o vencer.

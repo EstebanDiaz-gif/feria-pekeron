@@ -1,4 +1,5 @@
 // Cloudflare Pages Function: GET /api/gestion
+import * as V from '../../servidor/vinculo.js';
 // Trae, SOLO LECTURA, el catálogo público de las tiendas de Pekerón Gestión que aceptaron aparecer en la Feria.
 // - No usa contraseñas ni permisos especiales: lee lo mismo que muestra pekeronapp.com/<tienda> a cualquier visitante.
 // - No escribe nada en Gestión.
@@ -175,29 +176,44 @@ const CATS = ['ropa', 'tecnologia', 'hogar', 'herramientas', 'vehiculos', 'belle
 const texto = (s, n) => String(s || '').trim().slice(0, n);
 
 // Tiendas que se sumaron desde Gestión (feria/{sid}). Si las reglas todavía no están publicadas, no hay ninguna.
-export async function inscriptas() {
+export async function inscriptas(info = {}) {
   let lista = [];
-  try { lista = await coleccion('feria'); } catch { return []; }
-  return lista.map((d) => ({ sid: d.id, slug: texto(d.slug, 40), cfg: {
+  try { lista = await coleccion('feria'); } catch { info.ok = false; return []; }
+  info.ok = true;
+  return lista.map((d) => ({ sid: d.id, slug: texto(d.slug, 40), feria: { fu: texto(d.fu, 128), fg: texto(d.fg, 40) }, cfg: {
     provincia: texto(d.prov, 40) || 'Tucumán', localidad: texto(d.loc, 60), categoria: CATS.includes(d.cat) ? d.cat : 'otros' } }));
 }
 
 export async function armar(ctx = {}) {
   const res = { tiendas: [], publicaciones: [], actualizado: Date.now(), errores: [], pendientes: [] };
   const l0 = lecturas.n;
-  const desdeGestion = await inscriptas();
+  const lista = {};
+  const desdeGestion = await inscriptas(lista);
+  const activas = new Set();        // sid con catálogo encendido (o sin datos seguros: no se revoca por un error)
   const ya = new Set(desdeGestion.map((x) => x.slug));
   const todas = [...desdeGestion, ...Object.entries(TIENDAS).filter(([slug]) => !ya.has(slug)).map(([slug, cfg]) => ({ slug, cfg, sid: null }))];
   const vistas = new Set();
   await Promise.all(todas.map(async ({ slug, cfg, sid }) => {
     try {
       const t = await tiendaGestion(slug, cfg, sid, ctx);
+      if (t && sid) activas.add(sid);
       if (t && vistas.has(t.tienda.slug)) return;
       if (t) vistas.add(t.tienda.slug);
       if (t && t.pendiente) { res.pendientes.push(t.tienda.slug); return; }
       if (t) { res.tiendas.push(t.tienda); res.publicaciones.push(...t.publicaciones); }
-    } catch (e) { res.errores.push(`${slug}: ${e.message}`); }
+    } catch (e) { if (sid) activas.add(sid); res.errores.push(`${slug}: ${e.message}`); }
   }));
+  // Fase 4.2: renueva o da de baja los vínculos según lo que Gestión dice ahora. Solo si la lista feria/ se leyó
+  // bien (un error nunca revoca) y si el verificador está configurado. No reactiva nada que no esté verificado.
+  if (ctx.env && lista.ok) {
+    try {
+      const cfgV = V.configDesdeEnv(ctx.env);
+      if (V.habilitado(cfgV)) {
+        const feriaPorSid = Object.fromEntries(desdeGestion.map((x) => [x.sid, x.feria]));
+        res.vinculos = await V.revisarTodos(cfgV, { feriaPorSid, activas });
+      }
+    } catch (e) { res.avisos = [`vínculos: ${e.message}`]; }
+  }
   res.lecturas = lecturas.n - l0;
   return res;
 }
@@ -219,7 +235,7 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
   if (kv) {
     try { const g = await kv.get('gestion-v4', 'json'); if (g && g.t && vigente(g.t) && g.datos) { memoria = { t: g.t, datos: g.datos }; return guardar(responder(g.datos)); } } catch {}
   }
-  const datos = await armar({ cache, waitUntil });
+  const datos = await armar({ cache, waitUntil, env });
   if (!datos.errores.length) {
     memoria = { t: ahora, datos };
     if (kv) { try { waitUntil(kv.put('gestion-v4', JSON.stringify({ t: ahora, datos }), { expirationTtl: 86400 })); } catch {} }
