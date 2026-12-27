@@ -152,6 +152,11 @@ export async function leerDoc(cfg, p, ruta, token, tx) {
   const d = await fs(cfg, 'GET', `${raiz(cfg, p)}/${ruta.split('/').map(encodeURIComponent).join('/')}${tx ? '?transaction=' + encodeURIComponent(tx) : ''}`, token);
   return d && d.fields ? deCampos(d.fields) : d ? {} : null;
 }
+// Lee un documento con su versión (updateTime) para escribir después con precondición.
+async function leerConVersion(cfg, p, ruta, token) {
+  const d = await fs(cfg, 'GET', `${raiz(cfg, p)}/${ruta.split('/').map(encodeURIComponent).join('/')}`, token);
+  return d ? { datos: d.fields ? deCampos(d.fields) : {}, ut: d.updateTime } : null;
+}
 async function consulta(cfg, p, coleccion, campo, valor, token, limite = 50) {
   const d = await fs(cfg, 'POST', `${raiz(cfg, p)}:runQuery`, token, { structuredQuery: {
     from: [{ collectionId: coleccion }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'EQUAL', value: aValor(valor) } }, limit: limite } });
@@ -260,30 +265,27 @@ export async function confirmar(cfg, x) {
   if (!g.activa || !g.feria) falla(409, 'inactiva', 'El catálogo de la tienda está apagado o no está en el marketplace.');
   // Gestión tiene que haber guardado, con permiso de administrador, este mismo vendedor y este mismo pedido.
   if (g.feria.fu !== p.uid || g.feria.fg !== p.n) falla(409, 'gestion', 'No se pudo guardar la autorización en Pekeron Gestión. Probá de nuevo.');
-  // Transacción: si dos confirmaciones llegan a la vez, solo una crea el vínculo (la otra encuentra el pedido usado
-  // o el vínculo ya tomado). El vínculo anterior de la tienda, si lo había, se reemplaza con una generación nueva.
-  const tx = (await fs(cfg, 'POST', `${raiz(cfg, cfg.F)}:beginTransaction`, vt, { options: { readWrite: {} } })).transaction;
-  let hecho = false;
-  try {
-  const pedido = await leerDoc(cfg, cfg.F, 'vinculoPedidos/' + h, vt, tx);
-  if (!pedido || pedido.n !== p.n) falla(409, 'usado', 'Ese código ya se usó.');
-  const prev = await leerDoc(cfg, cfg.F, 'vinculos/' + idVinculo(p.sid), vt, tx);
+  // Confirmación atómica con precondiciones (concurrencia optimista, sin bloqueos): un solo commit borra el pedido
+  // exigiendo que siga igual que cuando se leyó y escribe el vínculo exigiendo que el anterior no haya cambiado.
+  // Si dos confirmaciones llegan a la vez, solo una puede borrar el pedido; las demás fallan enteras y no escriben nada.
+  const lp = await leerConVersion(cfg, cfg.F, 'vinculoPedidos/' + h, vt);
+  if (!lp || lp.datos.n !== p.n) falla(409, 'usado', 'Ese código ya se usó.');
+  const lv = await leerConVersion(cfg, cfg.F, 'vinculos/' + idVinculo(p.sid), vt);
+  const prev = lv && lv.datos;
   const ahora = cfg.ahora();
   if (vigenteV(prev, ahora) && prev.uid !== p.uid) falla(409, 'ocupada', 'La tienda ya está conectada a otra cuenta. Desconectala primero.');
   const v = { v: VERSION, origen: 'gestion', sid: p.sid, slug: p.slug, uid: p.uid, estado: 'verificado', gen: ((prev && prev.gen) || 0) + 1, fg: p.n,
     por: (await sha256('admin|' + a.uid)).slice(0, 24), creado: (prev && prev.creado) || ahora, verificado: ahora, vence: ahora + DIAS_VINCULO * 864e5, cambio: ahora, motivo: '' };
   try {
-    await commit(cfg, cfg.F, vt, [escribir(cfg, cfg.F, 'vinculos/' + idVinculo(p.sid), v, prev ? { exists: true } : { exists: false }), borrar(cfg, cfg.F, 'vinculoPedidos/' + h)], tx);
+    await commit(cfg, cfg.F, vt, [
+      escribir(cfg, cfg.F, 'vinculos/' + idVinculo(p.sid), v, lv ? { updateTime: lv.ut } : { exists: false }),
+      Object.assign(borrar(cfg, cfg.F, 'vinculoPedidos/' + h), { currentDocument: { updateTime: lp.ut } }),
+    ]);
   } catch (e) {
-    if (e.status === 409 || e.fs === 'ABORTED' || e.fs === 'FAILED_PRECONDITION' || e.fs === 'ALREADY_EXISTS') falla(409, 'concurrente', 'Otra confirmación se hizo al mismo tiempo. Revisá el estado e intentá de nuevo si hace falta.');
+    if (e.status === 409 || e.status === 404 || e.status === 400 || e.fs === 'ABORTED' || e.fs === 'FAILED_PRECONDITION' || e.fs === 'ALREADY_EXISTS' || e.fs === 'NOT_FOUND') falla(409, 'concurrente', 'Otra confirmación se hizo al mismo tiempo. Revisá el estado e intentá de nuevo si hace falta.');
     throw e;
   }
-  hecho = true;
   return { ok: true, vinculo: publico({ id: idVinculo(p.sid), ...v }) };
-  } finally {
-    // Si no se confirmó, se libera la transacción para no dejar bloqueos.
-    if (!hecho) await fs(cfg, 'POST', `${raiz(cfg, cfg.F)}:rollback`, vt, { transaction: tx }).catch(() => {});
-  }
 }
 
 // Decide qué hacer con un vínculo según Gestión. Nunca vuelve a 'verificado' algo que no lo está.

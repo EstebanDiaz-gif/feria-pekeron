@@ -81,6 +81,7 @@ async function falsoFetch(url, o = {}) {
       const ex = db.has(p + '|' + ruta);
       if (w.currentDocument && w.currentDocument.exists === false && ex) return r({ error: { status: 'ALREADY_EXISTS' } }, 409);
       if (w.currentDocument && w.currentDocument.exists === true && !ex) return r({ error: { status: 'NOT_FOUND' } }, 404);
+      if (w.currentDocument && w.currentDocument.updateTime && String(db.get(p + '|' + ruta)?.ver) !== w.currentDocument.updateTime) return r({ error: { status: 'FAILED_PRECONDITION' } }, 400);
     }
     for (const w of body.writes) {
       const ruta = (w.update ? w.update.name : w.delete).split('/documents/')[1], k = p + '|' + ruta;
@@ -94,7 +95,7 @@ async function falsoFetch(url, o = {}) {
   const x = db.get(p + '|' + ruta);
   const t = o.method === 'GET' && url.includes('transaction=') ? tx.get(decodeURIComponent(url.split('transaction=')[1])) : null;
   if (t) t.set(p + '|' + ruta, x ? x.ver : 0);
-  return x ? r({ name: ruta, fields: campos(x.d) }) : r({ error: { status: 'NOT_FOUND' } }, 404);
+  return x ? r({ name: ruta, fields: campos(x.d), updateTime: String(x.ver) }) : r({ error: { status: 'NOT_FOUND' } }, 404);
 }
 const cfg = () => V.configDesdeEnv({ VERIF_EMAIL: 'verif@pekeron', VERIF_PASS: 'clave-verif', VINCULO_PIMIENTA: 'pimienta-de-prueba' }, { fetch: falsoFetch, ahora: () => AHORA });
 const leer = (p, ruta) => db.get(p + '|' + ruta)?.d;
@@ -219,13 +220,13 @@ test('dos vendedores con códigos distintos para la misma tienda a la vez: uno s
   assert.equal(leer(FERIA, 'vinculos/g_s1').uid, 'v2');
 });
 
-test('carrera en la transacción: si el vínculo cambia entre la lectura y el commit, se rechaza', async () => {
+test('carrera: si el vínculo cambia entre la lectura y el commit, se rechaza', async () => {
   const p = await V.pedir(cfg(), { token: await token(FERIA, 'v1'), slug: 'urbana' });
   const vv = await V.ver(cfg(), { token: await token(GEST, 'a1'), codigo: p.codigo });
   gestionGuarda('s1', vv);
   const f0 = falsoFetch;
   const c = V.configDesdeEnv({ VERIF_EMAIL: 'verif@pekeron', VERIF_PASS: 'clave-verif', VINCULO_PIMIENTA: 'pimienta-de-prueba' }, { ahora: () => AHORA,
-    fetch: async (u, o) => { if (String(u).endsWith(':commit') && JSON.parse(o.body).transaction) db.set(FERIA + '|vinculos/g_s1', { d: { estado: 'verificado', uid: 'v2', vence: AHORA + 1e9, gen: 5 }, ver: 77 }); return f0(u, o); } });
+    fetch: async (u, o) => { if (String(u).endsWith(':commit')) db.set(FERIA + '|vinculos/g_s1', { d: { estado: 'verificado', uid: 'v2', vence: AHORA + 1e9, gen: 5 }, ver: 77 }); return f0(u, o); } });
   await rechaza(V.confirmar(c, { token: await token(GEST, 'a1'), codigo: p.codigo }), 'concurrente', 409);
 });
 
