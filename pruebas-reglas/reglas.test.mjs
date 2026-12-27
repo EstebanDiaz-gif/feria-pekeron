@@ -1,4 +1,4 @@
-// Reglas de Firestore del marketplace en el emulador oficial (proyecto demo-feria, aislado de Firebase real).
+// Reglas de Firestore del marketplace en el emulador oficial (proyecto demo-feria-reglas, aislado de Firebase real).
 // Fase 4.2: vínculos con Pekeron Gestión y límites del usuario verificador.
 import test, { before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ const vinc = (o = {}) => Object.assign({ v: 1, origen: 'gestion', sid: 's1', slu
   por: 'hash-admin', creado: ahora(), verificado: ahora(), vence: ahora() + 7 * DIA, cambio: ahora(), motivo: '' }, o);
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-feria', firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
+  env = await initializeTestEnvironment({ projectId: 'demo-feria-reglas', firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
 });
 after(async () => { await env?.cleanup(); });
 beforeEach(async () => {

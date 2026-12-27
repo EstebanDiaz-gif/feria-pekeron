@@ -943,3 +943,38 @@ body.app-instalada [data-instalar] { display: none !important; }
 .tarjeta-ver { display: none; align-items: center; gap: 4px; color: var(--azul); font-weight: 700; font-size: 14px; }
 .tarjeta-ver .ico { width: 16px; height: 16px; }
 .marca-lema { color: var(--azul); font-weight: 700; font-stretch: var(--ancho-titulos); }
+
+/* ---------- Conexión con Pekeron Gestión (fase 4.2) ---------- */
+.vinc { margin-top: var(--s6); }
+.vinc-ok { display: flex; align-items: center; gap: 12px; border: 1px solid var(--linea); border-radius: var(--r-l); padding: 14px; background: var(--fondo); }
+.vinc-ico { flex: 0 0 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-fondo); color: var(--ok); }
+.vinc-ico .ico { width: 22px; height: 22px; }
+.vinc-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; color: var(--tinta-2, #4A5272); }
+.vinc-txt strong { color: var(--marino); font-size: 15px; overflow-wrap: anywhere; }
+.vinc-intro { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; border: 1px solid var(--linea); border-radius: var(--r-l); padding: var(--s4); background: var(--fondo); }
+.vinc-intro p { margin: 0; font-size: 14.5px; color: var(--marino); line-height: 1.45; }
+.vinc-no { font-size: 13.5px; }
+.vinc + .nota, .vinc .nota { margin-top: 12px; }
+.vinc-pasos { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.vinc-pasos li { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #7A8099; border-radius: var(--r-pill); padding: 6px 10px; background: var(--fondo-2); }
+.vinc-pasos li span { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--linea-2); color: #fff; font-size: 12px; }
+.vinc-pasos li.on { color: var(--azul); background: var(--cielo); }
+.vinc-pasos li.on span { background: var(--azul); }
+.vinc-pasos li.hecho span { background: var(--ok); }
+.vinc-dir { display: flex; align-items: center; border: 1px solid var(--linea-2); border-radius: var(--r); background: #fff; min-height: 48px; overflow: hidden; }
+.vinc-dir:focus-within { border-color: var(--azul); box-shadow: var(--foco); }
+.vinc-dir span { padding: 0 2px 0 12px; color: #7A8099; font-size: 15px; white-space: nowrap; }
+.campo .vinc-dir input { border: 0; box-shadow: none; min-height: 46px; padding-left: 2px; }
+.campo .vinc-dir input:focus { box-shadow: none; }
+.error-campo { margin: 0; color: var(--peligro); font-size: 13.5px; font-weight: 600; }
+.vinc-codigo { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 12px; border-radius: var(--r-l); background: var(--cielo); text-align: center; }
+.vinc-codigo small { font-size: 13px; color: var(--marino); font-weight: 600; }
+.vinc-codigo strong { font-size: 34px; letter-spacing: .12em; color: var(--marino); font-variant-numeric: tabular-nums; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+.vinc-codigo span { font-size: 13px; color: #4A5272; }
+.vinc .fila-btns, .hoja .fila-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.hoja .fila-btns .btn { flex: 1 1 140px; }
+@media (max-width: 480px) {
+  .vinc-ok { flex-wrap: wrap; }
+  .vinc-ok .btn { flex: 1 1 100%; }
+}
+.vinc-txt strong { overflow-wrap: break-word; }

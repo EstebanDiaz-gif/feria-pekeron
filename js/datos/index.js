@@ -6,6 +6,7 @@ import { usarDatosReales } from '../lib/entorno.js';
 import { slug as aSlug } from '../lib/util.js';
 import * as G from './gestion.js';
 import * as L from './guardado-local.js';
+import { crearVinculo } from './vinculo.js';
 
 let api = null;
 
@@ -93,6 +94,8 @@ function conExtras(base) {
       if (si) L.poner('favoritos.anon', p); else L.quitar('favoritos.anon', p.id);
     },
     async esFavorito(id) { return (await this.favoritos()).some((x) => x.id === id); },
+    // ---- Conexión con Pekeron Gestión (fase 4.2) ----
+    vinculo: crearVinculo(base),
     registrarVisto(p) { L.poner('vistos', p); },
     vistos() { return L.lista('vistos'); },
   };

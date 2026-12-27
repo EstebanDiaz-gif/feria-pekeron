@@ -1,7 +1,7 @@
 // Panel del vendedor: resumen y "Mis productos" (editar, pausar, marcar vendido, borrar).
 import { esc, fmtPrecio, hace } from '../lib/util.js';
 import { ico } from '../lib/iconos.js';
-import { toast, confirmar } from '../lib/dom.js';
+import { toast, confirmar, hoja, cargandoBtn } from '../lib/dom.js';
 import { linkGestion } from '../config.js';
 import { chipEstado, foto, vacio, avatar } from './componentes.js';
 import { obtener } from '../lib/campana.js';
@@ -92,11 +92,11 @@ export async function vista(root, r, ctx) {
   </section>
   </div>
 
-  ${u.tipo === 'comercio' ? `<a class="gestion-card" href="${esc(linkGestion)}" rel="noopener">
-    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Pekeron Gestión es opcional: caja, stock y fiado desde el celular.</span></a>` : ''}
+  <section class="seccion vinc" id="vinc" aria-live="polite" hidden></section>
   </div>
   <div class="barra-accion"><a class="btn btn-pri btn-grande" href="#publicar">${ico('mas')} Publicar producto</a></div>`;
 
+  pintarVinculo(root, ctx);
   root.querySelector('[data-compartir-tienda]')?.addEventListener('click', async () => {
     if (navigator.share) { try { await navigator.share({ title: t.nombre, text: `Mirá ${t.nombre} en Pekeron`, url: urlTienda }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(urlTienda); toast('Link de tu tienda copiado.'); } catch { toast('No se pudo copiar el link.', 'error'); }
@@ -155,4 +155,111 @@ function lista(root, ctx, mias, n) {
     try { await ctx.d.borrarPublicacion(p.id); toast('Publicación borrada.'); vista(root, { nombre: 'mis-productos' }, ctx); }
     catch (e) { toast(e.message, 'error'); }
   });
+}
+
+// ---------- Conexión con Pekeron Gestión (fase 4.2) ----------
+const MOTIVOS = {
+  vencido: 'pasaron 7 días sin poder renovarla',
+  gestion: 'un administrador la desconectó desde Pekeron Gestión',
+  vendedor: 'la desconectaste vos',
+  'catalogo-apagado': 'el catálogo de la tienda está apagado en Pekeron Gestión',
+  'tienda-fuera': 'la tienda dejó de mostrarse en el marketplace',
+};
+const promoGestion = () => `<a class="gestion-card" href="${esc(linkGestion)}" rel="noopener">
+    <strong>¿Querés controlar stock, ventas y caja?</strong><span>Pekeron Gestión es opcional: caja, stock y fiado desde el celular.</span></a>`;
+
+async function pintarVinculo(root, ctx) {
+  const box = root.querySelector('#vinc'); if (!box) return;
+  const u = ctx.usuario, V = ctx.d.vinculo;
+  let e;
+  try { e = await V.estado(); }
+  catch (er) {
+    if (!box.isConnected) return;
+    if (u.tipo === 'comercio') { box.outerHTML = promoGestion(); }
+    return;
+  }
+  if (!box.isConnected) return;
+  const act = (e.vinculos || []).filter((v) => v.estado === 'verificado');
+  const cortado = (e.vinculos || []).filter((v) => v.estado !== 'verificado' && !act.some((a) => a.sid === v.sid)).slice(0, 1)[0];
+  if (!act.length && u.tipo !== 'comercio' && !cortado) { box.outerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="seccion-cab"><div><h2>Pekeron Gestión</h2><p class="seccion-sub">${act.length ? 'Tu tienda está conectada' : '¿Usás Pekeron Gestión para tu negocio?'}</p></div></div>
+    ${act.map((v) => `<div class="vinc-ok">
+        <span class="vinc-ico">${ico('check')}</span>
+        <span class="vinc-txt"><strong>Conectada: ${esc(v.slug)}</strong><span>Se renueva sola mientras tu tienda siga autorizándola desde Gestión.</span></span>
+        <button class="btn btn-sec btn-chico" data-desc="${esc(v.sid)}" data-slug="${esc(v.slug)}">Desconectar</button></div>`).join('')}
+    ${cortado ? `<div class="nota nota-aviso">${ico('info')}<span><strong>Se cortó la conexión con ${esc(cortado.slug)}</strong>${esc('Motivo: ' + (MOTIVOS[cortado.motivo] || 'ya no estaba autorizada') + '. Para volver a conectarla, pedí un código nuevo.')}</span></div>` : ''}
+    ${act.length ? '' : `<div class="vinc-intro">
+        <p>Conectá tu tienda de Gestión con tu cuenta de Pekeron. Lo confirma un administrador de tu negocio desde Gestión, así nadie puede hacerse pasar por vos.</p>
+        <button class="btn btn-pri" data-conectar>${ico('link')} Conectar mi tienda</button>
+        <a class="txt-sec vinc-no" href="${esc(linkGestion)}" rel="noopener">No uso Pekeron Gestión: es opcional</a></div>`}`;
+  box.querySelector('[data-conectar]')?.addEventListener('click', () => abrirConexion(root, ctx));
+  box.querySelectorAll('[data-desc]').forEach((b) => b.onclick = async () => {
+    const ok = await confirmar({ titulo: 'Desconectar tienda', texto: `Tu cuenta deja de estar conectada con ${b.dataset.slug}. Para volver a conectarla vas a necesitar un código nuevo y la confirmación de un administrador.`, si: 'Desconectar', peligro: true });
+    if (!ok) return;
+    try { await V.desvincular(b.dataset.desc); toast('Listo, desconectamos tu tienda.'); pintarVinculo(root, ctx); }
+    catch (er) { toast(er.message, 'error'); }
+  });
+}
+
+function abrirConexion(root, ctx) {
+  const V = ctx.d.vinculo;
+  let reloj = 0, sondeo = 0;
+  const parar = () => { clearInterval(reloj); clearInterval(sondeo); };
+  const { el, cerrar } = hoja('<div data-paso></div>', { titulo: 'Conectar con Pekeron Gestión', alCerrar: () => { parar(); pintarVinculo(root, ctx); } });
+  const paso = el.querySelector('[data-paso]');
+  const pasos = (n) => `<ol class="vinc-pasos" aria-label="Pasos"><li class="${n === 1 ? 'on' : 'hecho'}"><span>1</span>Tu tienda</li><li class="${n === 2 ? 'on' : ''}"><span>2</span>Confirmar en Gestión</li></ol>`;
+
+  function uno(error = '') {
+    paso.innerHTML = `${pasos(1)}
+      <div class="campo"><label for="vinc-slug">Dirección de tu catálogo de Pekeron</label>
+        <div class="vinc-dir"><span aria-hidden="true">pekeronapp.com/</span><input id="vinc-slug" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tu-tienda" maxlength="80" aria-describedby="vinc-ayuda"${error ? ' aria-invalid="true"' : ''}></div>
+        <p class="txt-sec" id="vinc-ayuda">Es la dirección que compartís con tus clientes. Si no la recordás, está en Gestión → Ajustes → Catálogo.</p>
+        ${error ? `<p class="error-campo" role="alert">${esc(error)}</p>` : ''}</div>
+      <button class="btn btn-pri btn-grande" data-pedir>Pedir código</button>`;
+    const inp = paso.querySelector('#vinc-slug'), b = paso.querySelector('[data-pedir]');
+    setTimeout(() => inp.focus(), 40);
+    const ir = async () => {
+      if (!inp.value.trim()) return uno('Escribí la dirección de tu tienda.');
+      cargandoBtn(b, true, 'Pidiendo código…');
+      try {
+        const r = await V.pedir(inp.value);
+        if (r.yaVinculado) { cerrar(); toast('Tu tienda ya estaba conectada.'); return; }
+        dos(r);
+      } catch (er) { uno(er.message); }
+    };
+    b.onclick = ir; inp.onkeydown = (ev) => { if (ev.key === 'Enter') ir(); };
+  }
+
+  function dos(r) {
+    paso.innerHTML = `${pasos(2)}
+      <div class="vinc-codigo"><small>Tu código para ${esc(r.tienda || r.slug || '')}</small><strong data-cod>${esc(r.codigo)}</strong><span data-reloj></span></div>
+      <ol class="como-funciona">
+        <li><span>Abrí <strong>Pekeron Gestión</strong> con la cuenta de un administrador de tu negocio.</span></li>
+        <li><span>Entrá a <strong>Ajustes → Feria Pekerón</strong> y tocá <strong>Conectar cuenta</strong>.</span></li>
+        <li><span>Escribí este código, revisá que aparezca tu nombre y confirmá.</span></li>
+      </ol>
+      <div class="nota">${ico('escudo')}<span>El código sirve una sola vez. No lo compartas con nadie de afuera de tu negocio.</span></div>
+      <div class="fila-btns"><button class="btn btn-sec" data-copiar>Copiar código</button><button class="btn btn-pri" data-revisar>Ya lo confirmé</button></div>
+      ${V.simulado ? '<button class="btn btn-sec" data-simular>Simular la confirmación (modo prueba)</button>' : ''}`;
+    const rl = paso.querySelector('[data-reloj]');
+    const tic = () => {
+      const s = Math.max(0, Math.round((r.vence - Date.now()) / 1000));
+      rl.textContent = s ? `Vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'El código venció.';
+      if (!s) { parar(); paso.querySelector('[data-revisar]').outerHTML = '<button class="btn btn-pri" data-otro>Pedir otro código</button>'; paso.querySelector('[data-otro]').onclick = () => uno(); }
+    };
+    tic(); reloj = setInterval(tic, 1000);
+    const listo = async (manual) => {
+      try {
+        const e = await V.estado();
+        if ((e.vinculos || []).some((v) => v.estado === 'verificado' && v.slug === r.slug)) { parar(); cerrar(); toast('¡Listo! Tu tienda quedó conectada.'); return; }
+        if (manual) toast('Todavía no lo confirmaron en Gestión.');
+      } catch (er) { if (manual) toast(er.message, 'error'); }
+    };
+    sondeo = setInterval(() => listo(false), 8000);
+    paso.querySelector('[data-revisar]').onclick = () => listo(true);
+    paso.querySelector('[data-copiar]').onclick = async () => { try { await navigator.clipboard.writeText(r.codigo); toast('Código copiado.'); } catch { toast('No se pudo copiar: anotalo.', 'error'); } };
+    paso.querySelector('[data-simular]')?.addEventListener('click', async () => { await V.simularConfirmacion(); listo(true); });
+  }
+  uno();
 }

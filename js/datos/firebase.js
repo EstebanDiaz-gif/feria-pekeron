@@ -93,6 +93,8 @@ export const auth = {
   }),
   recuperar: seguro(async (email) => { await A.sendPasswordResetEmail(auth0, email.trim()); }),
   salir: seguro(async () => { await A.signOut(auth0); actual = null; avisar(); }),
+  // Token de la sesión para el servidor (fase 4.2: /api/vinculo). Se renueva solo si venció.
+  token: async () => (auth0 && auth0.currentUser ? auth0.currentUser.getIdToken() : ''),
 };
 
 export const guardarPerfil = seguro(async (cambios) => {
