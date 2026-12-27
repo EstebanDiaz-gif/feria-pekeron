@@ -141,11 +141,14 @@ const raiz = (cfg, p) => `${cfg.fsBase}/projects/${p}/databases/(default)/docume
 const nombre = (cfg, p, ruta) => `projects/${p}/databases/(default)/documents/${ruta}`;
 const cab = (token) => Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {});
 
+// Un 404 en una lectura es "no existe"; en un commit es un error (por ejemplo, una precondición sobre un documento
+// que ya no está) y nunca puede tomarse como éxito.
 async function fs(cfg, metodo, url, token, cuerpo) {
   const r = await cfg.fetch(url, { method: metodo, headers: cab(token), body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-  if (r.status === 404) return null;
+  const lectura = metodo === 'GET';
+  if (r.status === 404 && lectura) return null;
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error('firestore ' + r.status + ' ' + ((d.error && d.error.status) || '')); e.status = r.status; e.fs = d.error && d.error.status; throw e; }
+  if (!r.ok) { const e = new Error('firestore ' + r.status + ' ' + ((d.error && d.error.status) || '') + ' ' + ((d.error && d.error.message) || '').slice(0, 200)); e.status = r.status; e.fs = d.error && d.error.status; throw e; }
   return d;
 }
 export async function leerDoc(cfg, p, ruta, token, tx) {
