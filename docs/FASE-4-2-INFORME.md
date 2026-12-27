@@ -32,7 +32,7 @@ Renovación: el vínculo dura 7 días. Cuando faltan menos de 3, se renueva solo
 | Marketplace | Unitarias (`node --test`), incluye 19 del servidor de vinculación con claves RSA reales | 49/49 |
 | Marketplace | Navegador: vinculación (celular + escritorio) | 26/26 |
 | Marketplace | Navegador: auditoría + etapa 3B (sin regresiones) | 49/49 y 29/29 |
-| Marketplace | Emulador oficial: reglas + servidor contra dos proyectos (marketplace y Gestión) | GitHub Actions `reglas.yml` |
+| Marketplace | Emulador oficial: reglas + servidor contra dos proyectos (marketplace y Gestión, con las reglas reales de cada uno) | 18/18 |
 | Gestión | Emulador oficial (pasos A y B de la 4.1 + vínculo) | 14/14 y 14/14 |
 | Gestión | Unitarias del worker en CI | 17/17 |
 | Gestión | Navegador: tarjeta "Cuenta del marketplace" | 14/14 |
