@@ -55,7 +55,8 @@ beforeEach(async () => {
 // Lo que hace la app de Gestión (con las reglas reales de Gestión) entre "ver" y "confirmar".
 const gestionAutoriza = (uidAdmin, vv) => setDoc(doc(eg.authenticatedContext(uidAdmin).firestore(), 'feria/s1'),
   { slug: 'urbana', prov: 'Tucumán', loc: 'Yerba Buena', cat: 'ropa', at: 1, fu: vv.uid, fg: vv.fg, fa: Date.now() });
-const vinculo = async () => (await ef.withSecurityRulesDisabled(async (c) => (await getDoc(doc(c.firestore(), 'vinculos/g_s1'))).data()));
+// withSecurityRulesDisabled no devuelve el valor del callback: se guarda aparte.
+const vinculo = async () => { let d; await ef.withSecurityRulesDisabled(async (c) => { d = (await getDoc(doc(c.firestore(), 'vinculos/g_s1'))).data(); }); return d; };
 
 test('flujo completo con las reglas reales de los dos proyectos', async () => {
   const p = await V.pedir(cfg(), { token: tk(FER, 'v1'), slug: 'urbana', ip: '1' });
