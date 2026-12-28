@@ -2,14 +2,21 @@
 
 **Objetivo:** que Pekeron tenga usuarios reales, funcione bien y no cueste plata, sin sumar funcionalidades nuevas: ni videos, ni repartidores, ni pagos integrados, ni funciones premium.
 
+## 5.0 Hecho en la fase 4.4 (28/12)
+
+- Consumo medido antes y después, con optimización del servidor y del navegador (ver `docs/FASE-4-4-INFORME.md`).
+- Entorno de pruebas aislado ya programado en las dos apps. Falta la configuración manual gratis de la sección 9 del informe (dos proyectos Firebase Spark de prueba y dos proyectos de Cloudflare Pages).
+- Capacidad estimada en planes gratis: hasta ~30 comercios / 100 compradores activos por día (la meta del piloto). Para más hace falta la copia compartida del catálogo (informe, 7.1), que requiere tu aprobación.
+
 ## 5.1 Pruebas integrales (1 semana)
 
-- Un entorno de prueba propio, `pekeron-pruebas.pages.dev`, conectado a un **proyecto Firebase de prueba** gratuito y separado del real. Ahí se prueba todo de punta a punta con cuentas de prueba, Gestión de prueba y Cloudflare de verdad, que es lo único que el emulador no cubre.
+- Un entorno de prueba propio, `pekeron-mkt-pruebas.pages.dev` (y `pekeron-gestion-pruebas.pages.dev` para Gestión), conectado a **proyectos Firebase de prueba** gratuitos (uno por app), y separado del real. Ahí se prueba todo de punta a punta con cuentas de prueba, Gestión de prueba y Cloudflare de verdad, que es lo único que el emulador no cubre.
 - Recorridos guiados en tres celulares Android de gama baja, un iPhone y una PC:
   - registrarse, publicar, buscar, consultar;
   - pedir algo y recibir ofertas;
   - conectar la tienda de Gestión y ofertar desde ella.
-- Medir tiempo de carga y lecturas de Firebase por visita, con un tope objetivo dentro del plan gratuito para los primeros 1.000 usuarios.
+- Medir tiempo de carga y lecturas de Firebase por visita con los bancos de `herramientas/consumo/` y con el panel de Uso de los proyectos de prueba; comparar con la tabla de la sección 6 del informe de la 4.4.
+- Confirmar en Cloudflare que `/api/gestion` no pasa el límite de CPU con datos reales.
 
 ## 5.2 Seguridad (en paralelo, 3 a 4 días)
 
