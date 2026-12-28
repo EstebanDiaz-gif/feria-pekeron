@@ -31,6 +31,43 @@ function barra(titulo, defecto) {
   return `<div class="barra-vista"><button class="btn-ico" data-atras aria-label="Volver">${ico('atras')}</button><h1>${e(titulo)}</h1></div>`;
 }
 
+const MOTIVO = {
+  producto: 'El comercio ya no lo tiene publicado (se vendió, se ocultó o se quitó).',
+  vinculo: 'La tienda dejó de estar conectada a la cuenta que te ofertó.',
+  tienda: 'La tienda apagó su catálogo.',
+  verificacion: 'No pudimos confirmar si sigue disponible. Probá actualizar en un rato.',
+};
+// Una oferta recibida. Las de Gestión guardan nombre, precio y tienda (historial) aunque el producto ya no esté.
+function tarjetaOferta(o) {
+  const p = o.pub;
+  if (!o.ok) {
+    const titulo = o.g ? o.titulo : '';
+    const quien = o.g ? o.tienda : 'Producto no disponible';
+    return `<article class="oferta oferta-off" data-oferta-id="${e(o.id || o.vendedor)}">
+      <span class="oferta-foto"><span class="sin-foto">${ico('caja')}</span></span>
+      <div class="oferta-txt"><span class="chip-estado gris">Ya no disponible</span><strong>${e(quien)}</strong>
+        <span class="precio">${fmtPrecio(o.precio)}</span>${titulo ? `<span>${e(titulo)}</span>` : ''}
+        <span class="txt-sec">${e(o.g ? MOTIVO[o.motivo] || MOTIVO.producto : 'El vendedor retiró el producto o ya no está disponible.')}</span>
+        <span class="txt-sec">${e(hace(o.creado))}</span></div>
+    </article>`;
+  }
+  const nombre = o.g ? o.titulo : p.titulo, tienda = o.g ? o.tienda : (p.tiendaNombre || p.vendedorNombre || 'Vendedor');
+  const loc = o.g ? o.localidad : p.localidad, tel = o.g ? o.wa : p.whatsapp;
+  const wa = waLink(tel, 'Hola, recibí tu oferta por ' + nombre + ' a ' + fmtPrecio(o.precio) + ' en Pekeron. ¿Sigue disponible?');
+  const idPub = p ? p.id : (o.g ? o.producto : '');
+  return `<article class="oferta" data-oferta-id="${e(o.id || o.vendedor)}">
+    <span class="oferta-foto">${p ? foto(p) : `<span class="sin-foto">${ico('caja')}</span>`}</span>
+    <div class="oferta-txt">${o.g ? `<span class="chip-estado ok">${ico('okCirculo')} Comercio verificado</span>` : ''}<strong>${e(tienda)}</strong>
+      <span class="precio">${fmtPrecio(o.precio)}</span>
+      <span>${e(nombre)}${o.g && o.talle ? ' · Talle ' + e(o.talle) : ''}</span>
+      ${loc ? `<span class="txt-sec">${ico('ubicacion')} ${e(loc)}</span>` : ''}
+      ${o.g && o.recargo ? `<span class="txt-sec">Incluye el recargo nocturno del ${e(o.recargo)}% que la tienda aplica en su catálogo.</span>` : ''}
+      <span class="txt-sec">${e(hace(o.creado))}</span>
+      ${o.mensaje ? `<p class="oferta-msj">${e(o.mensaje)}</p>` : ''}</div>
+    <div class="sol-acciones">${p ? `<a class="btn btn-sec btn-chico" href="#producto-${e(idPub)}">Ver producto</a>` : ''}${wa ? `<a class="btn btn-wa btn-chico" data-contacto="${e(idPub)}" href="${e(wa)}" target="_blank" rel="noopener">${ico('chat')} Consultar</a>` : ''}</div>
+  </article>`;
+}
+
 export async function vista(root, r, ctx) {
   if (r.nombre === 'oportunidades') return vendedor(root, ctx);
   return comprador(root, ctx);
@@ -48,9 +85,22 @@ async function comprador(root, ctx) {
       compatibles = candidatos.filter((p) => p.uid !== ctx.usuario.uid && compatible(p, s)).slice(0, 12);
     } catch { errorCatalogo = true; }
   }
+  // Fase 4.3: las ofertas con productos de Gestión se confirman en el servidor (vínculo vigente y producto publicado).
+  // Si no se puede confirmar, se muestran como no disponibles: nunca como disponibles sin verificar.
+  let estG = {};
+  if (ofertas.some((o) => o.origen === 'gestion')) {
+    try { for (const x of (await ctx.d.ofertasGestion.estado()).ofertas || []) estG[x.id] = x; } catch { estG = {}; }
+  }
   const productos = await Promise.all(ofertas.map(async (o) => {
-    try { return { ...o, pub: await ctx.d.publicacion(o.producto) }; } catch { return { ...o, pub: null }; }
+    if (o.origen === 'gestion') {
+      const st = estG[o.id], ok = !!(st && st.disponible);
+      const pub = ok ? await ctx.d.publicacion(st.producto || o.producto).catch(() => null) : null;
+      return { ...o, g: true, ok, pub, motivo: st ? st.motivo : 'verificacion' };
+    }
+    let pub = null; try { pub = await ctx.d.publicacion(o.producto); } catch { /* nada */ }
+    return { ...o, g: false, pub, ok: !!(pub && pub.disponibilidad === 'disponible' && pub.uid === o.vendedor) };
   }));
+  const vigentes = productos.filter((o) => o.ok), caidas = productos.filter((o) => !o.ok);
   if (location.hash !== '#solicitar') return;
   const zona = { provincia: ctx.zona.provincia || ctx.usuario.provincia || 'Tucumán', localidad: ctx.zona.localidad || ctx.usuario.localidad || '' };
 
@@ -60,24 +110,14 @@ async function comprador(root, ctx) {
     <div class="sol-acciones">${activa ? '<button class="btn btn-sec btn-chico" data-cerrar-sol>Cerrar solicitud</button>' : ''}<button class="btn btn-sec btn-chico" data-refrescar>${ico('actualizar')} Actualizar</button></div>
     <p class="error" data-error-cerrar role="alert"></p></section></div>` : ''}
 
-  ${s ? `<section class="seccion"><div class="seccion-cab"><h2>Ofertas recibidas${productos.length ? ` (${productos.length})` : ''}</h2></div>
-    ${productos.length ? `<div class="sol-lista" style="padding:0">${productos.map((o) => {
-      const p = o.pub, ok = p && p.disponibilidad === 'disponible' && p.uid === o.vendedor;
-      const wa = ok ? waLink(p.whatsapp, 'Hola, recibí tu oferta por ' + p.titulo + ' a ' + fmtPrecio(o.precio) + ' en Pekeron. ¿Sigue disponible?') : '';
-      return `<article class="oferta">
-        <span class="oferta-foto">${ok ? foto(p) : `<span class="sin-foto">${ico('caja')}</span>`}</span>
-        <div class="oferta-txt"><strong>${e(ok ? p.tiendaNombre || p.vendedorNombre || 'Vendedor' : 'Producto no disponible')}</strong>
-          <span class="precio">${fmtPrecio(o.precio)}</span>
-          ${ok ? `<span>${e(p.titulo)}${p.localidad ? ' · ' + e(p.localidad) : ''}</span>` : '<span class="txt-sec">El vendedor retiró el producto o ya no está disponible.</span>'}
-          <span class="txt-sec">${e(hace(o.creado))}</span>
-          ${o.mensaje ? `<p class="oferta-msj">${e(o.mensaje)}</p>` : ''}</div>
-        ${ok ? `<div class="sol-acciones"><a class="btn btn-sec btn-chico" href="#producto-${e(p.id)}">Ver producto</a>${wa ? `<a class="btn btn-wa btn-chico" data-contacto="${e(p.id)}" href="${e(wa)}" target="_blank" rel="noopener">${ico('chat')} Consultar</a>` : ''}</div>` : ''}
-      </article>`;
-    }).join('')}</div>` : activa ? `<div class="nota">${ico('campana')}<span>Todavía no recibiste ofertas. Te avisamos en Actividad cuando un comercio te ofrezca algo.</span></div>` : '<p class="txt-sec">Esta solicitud no recibió ofertas.</p>'}
+  ${s ? `<section class="seccion" data-ofertas-recibidas><div class="seccion-cab"><h2>Ofertas recibidas${vigentes.length ? ` (${vigentes.length})` : ''}</h2></div>
+    <p class="txt-sec" style="margin-bottom:12px">Respuestas que te mandaron los comercios. Escribiles para coordinar: Pekeron no participa del pago ni cobra comisiones.</p>
+    ${vigentes.length ? `<div class="sol-lista" style="padding:0">${vigentes.map(tarjetaOferta).join('')}</div>` : activa ? `<div class="nota">${ico('campana')}<span>Todavía no recibiste ofertas. Te avisamos en Actividad cuando un comercio te ofrezca algo.</span></div>` : '<p class="txt-sec">Esta solicitud no recibió ofertas disponibles.</p>'}
+    ${caidas.length ? `<h3 class="op-sub">Ya no disponibles (${caidas.length})</h3><div class="sol-lista" style="padding:0" data-ofertas-caidas>${caidas.map(tarjetaOferta).join('')}</div>` : ''}
   </section>` : ''}
 
   ${activa ? `<section class="seccion"><div class="seccion-cab"><h2>Coincidencias en el catálogo</h2></div>
-    <p class="txt-sec" style="margin-bottom:12px">Productos publicados que se parecen a lo que pediste. No son ofertas: consultá disponibilidad con el vendedor.</p>
+    <p class="txt-sec" style="margin-bottom:12px">Productos publicados que se parecen a lo que pediste. <b>No son ofertas</b>: nadie te los ofreció todavía, consultá disponibilidad con el vendedor.</p>
     ${errorCatalogo ? '<p class="error">No se pudo consultar el catálogo. Probá actualizar.</p>' : compatibles.length ? grilla(compatibles) : '<p class="txt-sec">Por ahora no encontramos coincidencias.</p>'}</section>` : `
   <div class="sol-intro"><p class="marca-lema">Lo que buscás, más cerca</p><h2>${s ? 'Pedir otra cosa' : '¿Qué estás buscando?'}</h2>
     <p class="txt-sec">Contalo y los comercios de tu zona con productos compatibles te responden con una oferta.</p></div>
@@ -101,7 +141,7 @@ async function comprador(root, ctx) {
 
   root.querySelector('[data-atras]').onclick = () => atras(ctx, 'inicio');
   root.querySelectorAll('[data-contacto]').forEach((a) => a.onclick = () => {
-    const p = productos.find((o) => o.pub?.id === a.dataset.contacto)?.pub;
+    const p = productos.find((o) => o.pub && o.pub.id === a.dataset.contacto)?.pub;
     if (p) ctx.d.registrarConsulta(p).catch(() => {});
   });
   root.querySelector('[data-refrescar]')?.addEventListener('click', () => ctx.refrescar());
@@ -137,23 +177,31 @@ async function comprador(root, ctx) {
 }
 
 async function vendedor(root, ctx) {
-  const mias = await ctx.d.listar({ uid: ctx.usuario.uid, incluirOcultas: false });
+  // Publicaciones propias + productos de las tiendas de Pekeron Gestión conectadas a esta cuenta (fase 4.3).
+  const sinG = { productos: [], tiendas: [], error: false };
+  const [mias, gm] = await Promise.all([ctx.d.listar({ uid: ctx.usuario.uid, incluirOcultas: false }),
+    ctx.d.productosGestionMios ? ctx.d.productosGestionMios(true).catch(() => ({ ...sinG, error: true })) : sinG]);
   if (location.hash !== '#oportunidades') return;
-  const grupos = canalesDeProductos(mias, Number.MAX_SAFE_INTEGER);
+  const grupos = canalesDeProductos([...mias, ...gm.productos], Number.MAX_SAFE_INTEGER, { gestion: true });
+  const tiendasTxt = gm.tiendas.map((t) => t.nombre).join(', ');
   root.innerHTML = `${barra('Oportunidades de venta')}<div class="sol"><div class="pagina">
-    <p class="txt-sec">Compradores de tu zona que buscan algo parecido a lo que publicaste. Respondé con una oferta: no cobramos comisiones.</p>
+    <p class="txt-sec">Compradores de tu zona que buscan algo parecido a lo que vendés. Respondé con una oferta: no cobramos comisiones.</p>
+    ${gm.tiendas.length ? `<div class="nota" data-tiendas-gestion>${ico('tienda')}<span><strong>También podés ofertar con tu catálogo de Pekeron Gestión</strong>${e(tiendasTxt)}. Foto, nombre y precio salen de tu catálogo: no cargás nada de nuevo.</span></div>` : ''}
+    ${gm.error ? `<div class="nota nota-aviso" data-error-gestion>${ico('info')}<span>No pudimos revisar tus tiendas de Pekeron Gestión. Por ahora podés ofertar con tus publicaciones; probá actualizar en un rato.</span></div>` : ''}
     ${grupos.length ? `<div class="campo"><label for="op-canal">Categoría y zona</label><select id="op-canal" data-canal>${grupos.map((g, i) => {
         const p = g.productos[0]; return `<option value="${i}">${e(cat(p.categoria)?.corto || catNombre(p.categoria))} · ${e(p.localidad)}</option>`;
       }).join('')}</select></div>
       <button class="btn btn-sec" data-recargar>${ico('actualizar')} Actualizar</button>
       <div data-oportunidades aria-live="polite" class="sol-lista" style="padding:0"></div>`
-    : `<div class="vacio">${ico('bandeja', 'vacio-ico')}<strong>Publicá para ver oportunidades</strong><p>Cuando tengas un producto disponible con categoría y localidad, acá aparecen las solicitudes compatibles.</p><a class="btn btn-pri" href="#publicar">Publicar producto</a></div>`}
+    : `<div class="vacio">${ico('bandeja', 'vacio-ico')}<strong>Publicá para ver oportunidades</strong><p>Cuando tengas un producto disponible con categoría y localidad (o conectes tu tienda de Pekeron Gestión desde Mi negocio), acá aparecen las solicitudes compatibles.</p><a class="btn btn-pri" href="#publicar">Publicar producto</a></div>`}
     <p class="centro txt-sec">¿Buscás algo para vos? <a href="#solicitar">Pedilo</a></p>
   </div></div>`;
   root.querySelector('[data-atras]').onclick = () => atras(ctx, 'panel');
   if (!grupos.length) return;
   const selector = root.querySelector('[data-canal]'), salida = root.querySelector('[data-oportunidades]');
   let turno = 0;
+  const yaTxt = (ya) => (ya.desde && ya.desde.length > 1 ? `Ya ofertaste desde ${ya.desde.slice(0, -1).join(', ')} y ${ya.desde[ya.desde.length - 1]}`
+    : `Ya ofertaste ${fmtPrecio(ya.precio)}${ya.desde && ya.desde.length ? ' desde ' + ya.desde[0] : ''}`);
   async function cargar() {
     const n = ++turno, g = grupos[Number(selector.value)];
     salida.innerHTML = '<p class="cargando">Buscando solicitudes…</p>';
@@ -161,18 +209,39 @@ async function vendedor(root, ctx) {
       const solicitudes = (await ctx.d.oportunidades(g.canal)).filter(vigente);
       if (n !== turno || !salida.isConnected) return;
       const enviadas = ofertasEnviadas(ctx.usuario.uid);
-      const opciones = solicitudes.map((s) => ({ s, productos: g.productos.filter((p) => compatible(p, s, { precio: false, textoBusqueda: false })) })).filter((x) => x.productos.length);
-      salida.innerHTML = opciones.length ? opciones.map(({ s, productos }, i) => {
+      const opciones = solicitudes.map((s) => {
+        const compat = g.productos.filter((p) => compatible(p, s, { precio: false, textoBusqueda: false }));
+        const propios = compat.filter((p) => p.origen !== 'gestion'), gest = compat.filter((p) => p.origen === 'gestion');
+        // Con Gestión el precio es el del catálogo: los que superan el presupuesto no se pueden ofertar.
+        const gestOk = gest.filter((p) => !s.presupuesto || p.precio <= s.presupuesto);
+        return { s, items: [...propios.map((p) => ({ p, g: false })), ...gestOk.map((p) => ({ p, g: true }))], caros: gest.length - gestOk.length };
+      }).filter((x) => x.items.length);
+      salida.innerHTML = opciones.length ? opciones.map(({ s, items, caros }, i) => {
         const ya = enviadas[s.version];
         const tope = s.presupuesto || 1000000000;
-        return `<article class="sol-card">${resumen(s, 'h3')}
-          <p class="op-match">${ico('caja')}<span>Coincidencia aproximada con <b>${e(productos[0].titulo)}</b>${productos.length > 1 ? ` y ${productos.length - 1} más` : ''}. Confirmá stock y talle antes de ofertar.</span></p>
-          <p class="op-ya" data-ya="${i}" ${ya ? '' : 'hidden'}>${ico('okCirculo')}<span data-ya-txt>${ya ? `Ya ofertaste ${fmtPrecio(ya.precio)}` : ''}</span></p>
+        const propios = items.map((x, j) => ({ ...x, j })).filter((x) => !x.g);
+        const porTienda = new Map();
+        for (const x of items.map((x, j) => ({ ...x, j })).filter((x) => x.g)) {
+          if (!porTienda.has(x.p.sid)) porTienda.set(x.p.sid, []);
+          porTienda.get(x.p.sid).push(x);
+        }
+        const opt = (x) => `<option value="${x.j}">${e(x.p.titulo)} · ${fmtPrecio(x.p.precio)}</option>`;
+        const primero = items[0];
+        return `<article class="sol-card" data-sol="${e(s.version)}">${resumen(s, 'h3')}
+          <p class="op-match">${ico('caja')}<span>Coincidencia aproximada con <b>${e(primero.p.titulo)}</b>${items.length > 1 ? ` y ${items.length - 1} más` : ''}. Confirmá stock y talle antes de ofertar.</span></p>
+          <p class="op-ya" data-ya="${i}" ${ya ? '' : 'hidden'}>${ico('okCirculo')}<span data-ya-txt>${ya ? e(yaTxt(ya)) : ''}</span></p>
           <button class="btn ${ya ? 'btn-sec' : 'btn-pri'}" data-abrir="${i}" aria-expanded="false" aria-controls="of-${i}">${ya ? 'Actualizar oferta' : 'Responder'}</button>
           <form class="form op-responder" id="of-${i}" data-oferta="${i}" hidden>
-            <div class="campo"><label for="of-prod-${i}">Tu producto</label><select id="of-prod-${i}" name="producto" required>${productos.map((p, j) => `<option value="${j}">${e(p.titulo)} · ${fmtPrecio(p.precio)}</option>`).join('')}</select></div>
-            <div class="campo"><label for="of-precio-${i}">Precio de tu oferta</label><div class="con-prefijo"><span>$</span><input id="of-precio-${i}" name="precio" type="number" inputmode="numeric" required min="1" step="1" max="${tope}" value="${ya ? ya.precio : Math.min(Math.round(productos[0].precio), tope)}"></div>
+            <div class="campo"><label for="of-prod-${i}">Producto que ofrecés</label><select id="of-prod-${i}" name="producto" required>
+              ${propios.length ? `<optgroup label="Tus publicaciones">${propios.map(opt).join('')}</optgroup>` : ''}
+              ${[...porTienda.values()].map((xs) => `<optgroup label="${e(xs[0].p.tiendaNombre)} · Pekeron Gestión">${xs.map(opt).join('')}</optgroup>`).join('')}
+            </select>
+            <p class="op-desde" data-desde></p>
+            ${caros ? `<small class="ayuda">${caros === 1 ? '1 producto de tu tienda supera' : caros + ' productos de tu tienda superan'} el presupuesto del comprador y no se ${caros === 1 ? 'puede' : 'pueden'} ofertar.</small>` : ''}</div>
+            <div class="campo" data-precio-libre><label for="of-precio-${i}">Precio de tu oferta</label><div class="con-prefijo"><span>$</span><input id="of-precio-${i}" name="precio" type="number" inputmode="numeric" required min="1" step="1" max="${tope}" value="${ya ? ya.precio : Math.min(Math.round(primero.p.precio), tope)}"></div>
               ${s.presupuesto ? `<small class="ayuda">El comprador pidió hasta ${fmtPrecio(s.presupuesto)}.</small>` : ''}</div>
+            <div class="campo op-fijo" data-precio-fijo hidden><span class="op-fijo-tit">Precio de tu catálogo</span><strong class="precio" data-precio-txt></strong>
+              <small class="ayuda">Pekeron lo toma de tu catálogo de Gestión al enviar, con los recargos vigentes. Para cambiarlo, editalo en Pekeron Gestión.</small></div>
             <div class="campo"><label for="of-msg-${i}">Mensaje <span class="opc">(opcional)</span></label><textarea id="of-msg-${i}" name="mensaje" maxlength="300" rows="2" placeholder="Confirmá disponibilidad y cómo se entrega"></textarea></div>
             <p class="error" data-error role="alert"></p><button class="btn btn-pri" type="submit">${ico('enviar')} Enviar oferta</button>
           </form></article>`;
@@ -180,21 +249,37 @@ async function vendedor(root, ctx) {
       salida.querySelectorAll('[data-abrir]').forEach((b) => b.onclick = () => {
         const f = salida.querySelector(`[data-oferta="${b.dataset.abrir}"]`);
         f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden));
-        if (!f.hidden) f.elements.precio.focus();
+        if (!f.hidden) f.elements.producto.focus();
       });
       salida.querySelectorAll('[data-oferta]').forEach((f) => {
-        const k = Number(f.dataset.oferta), { s, productos } = opciones[k];
-        const sel = f.elements.producto;
-        sel.onchange = () => { f.elements.precio.value = Math.min(Math.round(productos[Number(sel.value)].precio), s.presupuesto || 1000000000); };
+        const k = Number(f.dataset.oferta), { s, items } = opciones[k];
+        const sel = f.elements.producto, libre = f.querySelector('[data-precio-libre]'), fijo = f.querySelector('[data-precio-fijo]');
+        const mostrar = () => {
+          const x = items[Number(sel.value)];
+          libre.hidden = x.g; f.elements.precio.disabled = x.g; fijo.hidden = !x.g;
+          f.querySelector('[data-desde]').innerHTML = x.g
+            ? `${ico('tienda')}<span>Ofrece <b>${e(x.p.tiendaNombre)}</b>${x.p.localidad ? ' · ' + e(x.p.localidad) : ''} · desde tu catálogo de Pekeron Gestión</span>`
+            : `${ico('caja')}<span>Desde tu publicación en Pekeron</span>`;
+          if (x.g) fijo.querySelector('[data-precio-txt]').textContent = fmtPrecio(x.p.precio);
+          else f.elements.precio.value = Math.min(Math.round(x.p.precio), s.presupuesto || 1000000000);
+        };
+        sel.onchange = mostrar; mostrar();
         f.onsubmit = async (ev) => {
           ev.preventDefault(); const b = f.querySelector('button[type=submit]'), err = f.querySelector('[data-error]');
           err.textContent = ''; cargandoBtn(b, true, 'Enviando…');
+          const x = items[Number(sel.value)];
           try {
-            await ctx.d.enviarOferta(s.comprador, s.version, { producto: productos[Number(sel.value)].id, precio: f.elements.precio.value, mensaje: f.elements.mensaje.value });
-            registrarOfertaEnviada(ctx.usuario && ctx.usuario.uid, s.version, f.elements.precio.value);
-            toast('Oferta enviada.'); ctx.avisarActividad && ctx.avisarActividad();
+            let precio = f.elements.precio.value, desde = '';
+            if (x.g) {
+              const r = await ctx.d.ofertasGestion.enviar(s.comprador, s.version, { sid: x.p.sid, k: x.p.gk, mensaje: f.elements.mensaje.value });
+              precio = r.oferta.precio; desde = r.oferta.tienda || x.p.tiendaNombre;
+            } else {
+              await ctx.d.enviarOferta(s.comprador, s.version, { producto: x.p.id, precio, mensaje: f.elements.mensaje.value });
+            }
+            registrarOfertaEnviada(ctx.usuario && ctx.usuario.uid, s.version, precio, Date.now(), desde);
+            toast(desde ? `Oferta enviada desde ${desde}.` : 'Oferta enviada.'); ctx.avisarActividad && ctx.avisarActividad();
             const ya = salida.querySelector(`[data-ya="${k}"]`); ya.hidden = false;
-            ya.querySelector('[data-ya-txt]').textContent = `Ya ofertaste ${fmtPrecio(f.elements.precio.value)}`;
+            ya.querySelector('[data-ya-txt]').textContent = yaTxt(ofertasEnviadas(ctx.usuario.uid)[s.version] || { precio, desde: desde ? [desde] : [] });
             const ab = salida.querySelector(`[data-abrir="${k}"]`); ab.textContent = 'Actualizar oferta'; ab.className = 'btn btn-sec'; ab.setAttribute('aria-expanded', 'false');
             f.hidden = true; ab.focus();
           } catch (x) { err.textContent = x.message; }

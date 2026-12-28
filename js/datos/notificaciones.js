@@ -29,10 +29,12 @@ export function marcarVistas(uid, cuando = Date.now()) { try { localStorage.setI
 export function ofertasEnviadas(uid) {
   try { return JSON.parse(localStorage.getItem(ENVIADAS + uid) || '{}') || {}; } catch { return {}; }
 }
-export function registrarOfertaEnviada(uid, version, precio, cuando = Date.now()) {
+// desde: nombre de la tienda de Gestión que ofertó (una cuenta puede ofertar desde varias tiendas o sucursales).
+export function registrarOfertaEnviada(uid, version, precio, cuando = Date.now(), desde = '') {
   if (!uid || !version) return;
   const m = ofertasEnviadas(uid);
-  m[version] = { precio: Number(precio) || 0, at: cuando };
+  const antes = (m[version] && m[version].desde) || [];
+  m[version] = { precio: Number(precio) || 0, at: cuando, desde: desde ? [...new Set([...antes, desde])].slice(0, 5) : antes };
   const ordenadas = Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_ENVIADAS);
   try { localStorage.setItem(ENVIADAS + uid, JSON.stringify(Object.fromEntries(ordenadas))); } catch { /* nada */ }
 }
@@ -49,11 +51,13 @@ export async function armar(ctx) {
   const tareas = [];
 
   if (u) tareas.push((async () => {
-    const [rec, mias] = await Promise.all([d.consultasRecibidas().catch(() => ({})), d.listar({ uid: u.uid, incluirOcultas: true })]);
+    const [rec, mias, gm] = await Promise.all([d.consultasRecibidas().catch(() => ({})), d.listar({ uid: u.uid, incluirOcultas: true }),
+      !u.incompleto && d.productosGestionMios ? d.productosGestionMios().catch(() => null) : null]);
     // Solo hasta dos rubros/zonas en la campanita; Oportunidades permite explorar todos.
     // No se envía una notificación push ni se escriben documentos por cada vendedor.
+    // Fase 4.3: también cuentan los productos de las tiendas de Gestión conectadas a esta cuenta.
     if (u && !u.incompleto && d.oportunidades) {
-      const grupos = canalesDeProductos(mias, 2);
+      const grupos = canalesDeProductos([...mias, ...((gm && gm.productos) || [])], 2, { gestion: true });
       const resultados = await Promise.allSettled(grupos.map(async g => {
         const ss = await d.oportunidades(g.canal);
         return ss.filter(s => g.productos.some(p => compatible(p,s,{precio:false})));
@@ -86,7 +90,7 @@ export async function armar(ctx) {
     const ofertas = await d.misOfertasRecibidas(s.version);
     // La oferta guarda la fecha de su último cambio: si el vendedor la actualiza, vuelve a avisar.
     for (const o of ofertas) r.compras.push({
-      id:'of-'+s.version+'-'+o.vendedor+'-'+(o.creado || 0), at:o.creado, link:'#solicitar', titulo:'Recibiste una oferta',
+      id:'of-'+s.version+'-'+(o.id || o.vendedor)+'-'+(o.creado || 0), at:o.creado, link:'#solicitar', titulo:'Recibiste una oferta',
       texto:s.titulo+' · '+fmtPrecio(o.precio), ilus:'chat'
     });
   })());

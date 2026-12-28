@@ -264,6 +264,19 @@ export async function enviarOferta(comprador, version, d) {
   if (!s || s.version !== version || !p || p.uid !== vendedor) throw new Error('La solicitud o tu producto ya no están disponibles.');
   await put('ofertas', { ...validarOferta(d, s, p), id: comprador + ':' + version + ':' + vendedor, comprador, vendedor, creado: Date.now() });
 }
+// Solo modo prueba: lo que en producción escribe el servidor de ofertas (servidor/ofertas.js) con un producto de
+// Gestión ya verificado. Repite los controles de las reglas: solicitud abierta, misma versión, presupuesto, no propia.
+export async function guardarOfertaGestion(comprador, version, o) {
+  const vendedor = cuentaRequerida();
+  if (comprador === vendedor) throw new Error('No podés responder a tu propia solicitud.');
+  const s = await get('solicitudes', comprador);
+  if (!vigente(s)) throw new Error('Esta solicitud ya se cerró o venció.');
+  if (s.version !== version) throw new Error('El comprador cambió su solicitud. Actualizá la pantalla.');
+  if (s.presupuesto && o.precio > s.presupuesto) throw new Error('El precio de tu catálogo supera el presupuesto del comprador.');
+  await put('ofertas', { ...o, version, origen: 'gestion', vendedor, id: comprador + ':' + version + ':g_' + o.sid, comprador, creado: Date.now() });
+  return s;
+}
+export async function solicitudDe(comprador) { cuentaRequerida(); const s = await get('solicitudes', comprador); return vigente(s) ? s : null; }
 export async function misOfertasRecibidas(version) {
   const comprador = cuentaRequerida();
   return (await todos('ofertas')).filter(o => o.comprador === comprador && o.version === version).sort((a,b) => a.precio-b.precio).slice(0, MAX_OFERTAS);

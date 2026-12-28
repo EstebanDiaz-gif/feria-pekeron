@@ -978,3 +978,15 @@ body.app-instalada [data-instalar] { display: none !important; }
   .vinc-ok .btn { flex: 1 1 100%; }
 }
 .vinc-txt strong { overflow-wrap: break-word; }
+
+/* Fase 4.3: ofertas con productos de Pekeron Gestión */
+.oferta-off { opacity: .78; background: var(--fondo-2); }
+.oferta-off .precio { color: var(--sec); text-decoration: line-through; text-decoration-thickness: 1px; }
+.oferta-txt .chip-estado { align-self: flex-start; margin-bottom: 2px; }
+.oferta-txt .txt-sec .ico { width: 14px; height: 14px; vertical-align: -2px; }
+.op-sub { font-size: 15px; margin: 18px 0 10px; color: var(--sec); }
+.op-desde { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--tinta); margin-top: 8px; }
+.op-desde .ico { width: 16px; height: 16px; color: var(--azul); flex: none; }
+.op-fijo { background: var(--fondo-2); border-radius: var(--r-s); padding: 10px 12px; gap: 2px; }
+.op-fijo-tit { font-size: 13px; font-weight: 650; color: var(--sec); }
+.op-fijo .precio { font-size: 20px; }

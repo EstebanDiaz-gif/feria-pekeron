@@ -46,10 +46,11 @@ export function validarOferta(d, solicitud, producto) {
 }
 
 // Un máximo acotado de canales por consulta automática (la sección Oportunidades permite todos).
-export function canalesDeProductos(productos, max = 4) {
+// gestion: true incluye productos de Pekeron Gestión (solo los de tiendas conectadas a la cuenta, fase 4.3).
+export function canalesDeProductos(productos, max = 4, { gestion = false } = {}) {
   const grupos = new Map();
   for (const p of productos) {
-    if (p.disponibilidad !== 'disponible' || !p.provincia || !p.localidad || !p.categoria || p.origen === 'gestion') continue;
+    if (p.disponibilidad !== 'disponible' || !p.provincia || !p.localidad || !p.categoria || (p.origen === 'gestion' && !gestion)) continue;
     const k = canal(p);
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(p);

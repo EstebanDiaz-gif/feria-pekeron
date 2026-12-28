@@ -336,5 +336,6 @@ export const misOfertasRecibidas = seguro(async (version) => {
   const ref = solicitudRef(cuentaRequerida());
   const q = F.query(F.collection(ref, 'ofertas'), F.where('version', '==', version), F.limit(MAX_OFERTAS));
   const r = await F.getDocs(q);
-  return r.docs.map(x => ({ ...x.data(), vendedor: x.id, creado: fecha(x.data()) })).sort((a,b) => a.precio-b.precio);
+  // ofertas/{uid} (vendedor independiente) u ofertas/g_{sid} (producto de Gestión, trae su propio campo vendedor).
+  return r.docs.map(x => ({ ...x.data(), id: x.id, vendedor: x.data().vendedor || x.id, creado: fecha(x.data()) })).sort((a,b) => a.precio-b.precio);
 });

@@ -6,7 +6,10 @@ service cloud.firestore {
     // acá cuando se cree en Firebase Authentication; mientras diga PENDIENTE no existe ninguna cuenta con ese uid.
     // No cuenta como "logueado": no puede tener perfil, publicar, ofertar, consultar ni leer datos privados de nadie.
     function esVerificador() { return request.auth != null && request.auth.uid in ['VERIFICADOR-PENDIENTE']; }
-    function logueado() { return request.auth != null && !esVerificador(); }
+    // Cuenta de ofertas (fase 4.3): otra cuenta técnica, del servidor de ofertas (functions/api/ofertas). Solo lee
+    // vínculos y escribe ofertas con productos de Gestión (ofertas/g_{sid}); tampoco cuenta como "logueado".
+    function esOfertante() { return request.auth != null && request.auth.uid in ['OFERTAS-PENDIENTE']; }
+    function logueado() { return request.auth != null && !esVerificador() && !esOfertante(); }
     function esDueno(uid) { return logueado() && request.auth.uid == uid; }
     function texto(v, max) { return v is string && v.size() <= max; }
 
@@ -128,7 +131,7 @@ service cloud.firestore {
     }
     function venceRazonable(v) { return v.vence <= ahoraMs() + 8 * 86400000; }
     match /vinculos/{id} {
-      allow get: if esVerificador() || (logueado() && resource.data.uid == request.auth.uid);
+      allow get: if esVerificador() || esOfertante() || (logueado() && resource.data.uid == request.auth.uid);
       allow list: if esVerificador() || (logueado() && resource.data.uid == request.auth.uid && request.query.limit <= 20);
       allow create: if esVerificador() && vinculoOk(request.resource.data, id)
         && request.resource.data.estado == 'verificado' && request.resource.data.gen == 1 && venceRazonable(request.resource.data);
@@ -195,12 +198,16 @@ service cloud.firestore {
           && request.time >= resource.data.creado + duration.value(1, 'm')));
       allow delete: if false;
 
-      match /ofertas/{vendedor} {
+      // Dos clases de oferta en la misma subcolección, con ids que no se cruzan:
+      //   ofertas/{uid}    vendedor independiente: la escribe el propio vendedor con un producto suyo publicado acá.
+      //   ofertas/g_{sid}  producto de Pekeron Gestión: SOLO la cuenta de ofertas del servidor, después de verificar
+      //                    vínculo, autorización en Gestión, producto y precio. Una por tienda o sucursal y solicitud.
+      match /ofertas/{oid} {
         function sol() { return get(/databases/$(database)/documents/solicitudes/$(comprador)).data; }
         function producto() { return get(/databases/$(database)/documents/publicaciones/$(request.resource.data.producto)).data; }
         function ofertaValida() {
           let o = request.resource.data;
-          return esDueno(vendedor) && perfilCompleto() && vendedor != comprador
+          return esDueno(oid) && perfilCompleto() && oid != comprador && !oid.matches('^g_.*')
             && o.keys().hasOnly(['version','producto','precio','mensaje','creado'])
             && o.keys().hasAll(['version','producto','precio','mensaje','creado'])
             && o.producto is string && o.producto.matches('^[a-zA-Z0-9_-]{1,100}$')
@@ -208,12 +215,33 @@ service cloud.firestore {
             && texto(o.mensaje, 300) && o.creado == request.time
             && vigente(sol()) && o.version == sol().version
             && (sol().presupuesto == 0 || o.precio <= sol().presupuesto)
-            && producto().uid == vendedor && producto().disponibilidad == 'disponible'
+            && producto().uid == oid && producto().disponibilidad == 'disponible'
             && producto().categoria == sol().categoria && producto().provincia == sol().provincia;
         }
-        allow get: if esDueno(comprador) || esDueno(vendedor);
+        function vinc() { return get(/databases/$(database)/documents/vinculos/$(oid)).data; }
+        function ofertaGestionValida() {
+          let o = request.resource.data;
+          return esOfertante() && oid.matches('^g_.+$')
+            && o.keys().hasOnly(['version','producto','precio','mensaje','creado','origen','vendedor','sid','k','slug','tienda','titulo','localidad','provincia','categoria','wa','talle','recargo'])
+            && o.keys().hasAll(['version','producto','precio','mensaje','creado','origen','vendedor','sid','k','slug','tienda','titulo','localidad','provincia','categoria','wa','talle','recargo'])
+            && o.origen == 'gestion' && texto(o.sid, 128) && oid == 'g_' + o.sid
+            && texto(o.vendedor, 128) && o.vendedor.size() > 0 && o.vendedor != comprador
+            && exists(/databases/$(database)/documents/usuarios/$(o.vendedor))
+            // Vínculo vigente de ESTA tienda con ESTE vendedor (el mismo documento id que la oferta).
+            && vinc().estado == 'verificado' && vinc().vence > ahoraMs() && vinc().uid == o.vendedor && vinc().sid == o.sid
+            && o.producto is string && o.producto.matches('^g-.{1,200}$') && texto(o.k, 200) && o.k.size() > 0
+            && o.precio is int && o.precio > 0 && o.precio <= 1000000000
+            && o.recargo is int && o.recargo >= 0 && o.recargo <= 100
+            && texto(o.mensaje, 300) && o.creado == request.time
+            && texto(o.slug, 60) && texto(o.tienda, 60) && texto(o.titulo, 120) && texto(o.localidad, 60)
+            && texto(o.wa, 30) && texto(o.talle, 20)
+            && vigente(sol()) && o.version == sol().version
+            && (sol().presupuesto == 0 || o.precio <= sol().presupuesto)
+            && o.categoria == sol().categoria && o.provincia == sol().provincia;
+        }
+        allow get: if esDueno(comprador) || esDueno(oid) || (logueado() && resource.data.get('vendedor', '') == request.auth.uid);
         allow list: if esDueno(comprador) && request.query.limit <= 30;
-        allow create, update: if ofertaValida();
+        allow create, update: if ofertaValida() || ofertaGestionValida();
         allow delete: if false;
       }
     }

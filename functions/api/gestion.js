@@ -129,7 +129,8 @@ async function tiendaGestion(slug, cfg, sidDado, ctx = {}) {
     provincia: cfg.provincia, localidad: cfg.localidad, linkCatalogo: CATALOGO + (info.slug || slug),
   };
   const comun = {
-    origen: 'gestion', uid: 'gestion:' + sid, tienda: slug, tiendaNombre: tienda.nombre, vendedorNombre: tienda.nombre,
+    // sid + gk = identificador canónico del producto en Gestión (fase 4.3: ofertas). El id público no cambia.
+    origen: 'gestion', uid: 'gestion:' + sid, sid, tienda: slug, tiendaNombre: tienda.nombre, vendedorNombre: tienda.nombre,
     whatsapp: wa, provincia: cfg.provincia, localidad: cfg.localidad, barrio: '', estado: 'nuevo',
     disponibilidad: 'disponible', destacada: false, creado: null, linkCatalogo: tienda.linkCatalogo, categoria: cfg.categoria,
   };
@@ -144,7 +145,7 @@ async function tiendaGestion(slug, cfg, sidDado, ctx = {}) {
       for (const f of fs) for (const x of (f && f.f) || []) fotos[x.i] = img(x.f);
       for (const p of partes) for (const x of (p && p.p) || []) {
         if (!x.p || (x.q != null && x.q <= 0 && !x.w)) continue;
-        pubs.push({ ...comun, id: `g-${slug}-${x.i}`, titulo: x.n || '', descripcion: x.d || '', precio: x.p,
+        pubs.push({ ...comun, id: `g-${slug}-${x.i}`, gk: 'l:' + x.i, titulo: x.n || '', descripcion: x.d || '', precio: x.p,
           subcategoria: x.c || '', fotos: fotos[x.i] ? [fotos[x.i]] : [], variantes: { talles: [], colores: [] }, stock: null });
       }
     }
@@ -163,7 +164,7 @@ async function tiendaGestion(slug, cfg, sidDado, ctx = {}) {
     }
     pubs = lista.map((x) => {
       const talles = (x.z || []).map(String);
-      return { ...comun, id: `g-${slug}-${encodeURIComponent(x.k).slice(0, 120)}`, titulo: x.n || '', descripcion: x.d || '',
+      return { ...comun, id: `g-${slug}-${encodeURIComponent(x.k).slice(0, 120)}`, gk: x.k, titulo: x.n || '', descripcion: x.d || '',
         precio: x.pn || x.pm, subcategoria: subDe(cfg.categoria, (x.cat || '') + ' ' + (x.n || ''), talles) || '',
         fotos: fotos[x.k] ? [fotos[x.k]] : [], variantes: { talles: [...new Set(talles)].sort(talleOrden), colores: [] },
         stock: typeof x.q === 'number' ? x.q : null, ultimas: x.u === 1 };
@@ -227,18 +228,18 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
   }
   const ahora = Date.now(), vigente = (t) => ahora - t < MINUTOS * 60000;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const claveCache = new Request(new URL('/__cache/gestion-v4', request.url).toString());
+  const claveCache = new Request(new URL('/__cache/gestion-v5', request.url).toString());
   if (memoria.datos && vigente(memoria.t)) return responder(memoria.datos);
   if (cache) { const r = await cache.match(claveCache); if (r) return r; }
   // Copia compartida entre ubicaciones (opcional): si otra ubicación ya refrescó, se usa esa.
   const kv = env.GESTION_KV;
   if (kv) {
-    try { const g = await kv.get('gestion-v4', 'json'); if (g && g.t && vigente(g.t) && g.datos) { memoria = { t: g.t, datos: g.datos }; return guardar(responder(g.datos)); } } catch {}
+    try { const g = await kv.get('gestion-v5', 'json'); if (g && g.t && vigente(g.t) && g.datos) { memoria = { t: g.t, datos: g.datos }; return guardar(responder(g.datos)); } } catch {}
   }
   const datos = await armar({ cache, waitUntil, env });
   if (!datos.errores.length) {
     memoria = { t: ahora, datos };
-    if (kv) { try { waitUntil(kv.put('gestion-v4', JSON.stringify({ t: ahora, datos }), { expirationTtl: 86400 })); } catch {} }
+    if (kv) { try { waitUntil(kv.put('gestion-v5', JSON.stringify({ t: ahora, datos }), { expirationTtl: 86400 })); } catch {} }
   }
   return datos.errores.length ? responder(datos) : guardar(responder(datos));
   function guardar(r) { if (cache) waitUntil(cache.put(claveCache, r.clone())); return r; }

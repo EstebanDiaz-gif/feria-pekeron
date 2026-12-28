@@ -49,6 +49,8 @@ export function configDesdeEnv(env = {}, extra = {}) {
     fsBase, idtBase,
     jwks: 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
     verifEmail: env.VERIF_EMAIL || '', verifPass: env.VERIF_PASS || '', pimienta: env.VINCULO_PIMIENTA || '',
+    // Fase 4.3: cuenta técnica que solo escribe ofertas con productos de Gestión (otra cuenta, otros permisos).
+    ofertEmail: env.OFERTAS_EMAIL || '', ofertPass: env.OFERTAS_PASS || '',
     // Solo con los emuladores locales (tokens sin firma). Nunca se activa si alguna URL apunta a Google.
     emulador: env.EMULADOR === '1' && local(fsBase) && local(idtBase),
     F: PROYECTOS.feria.proyecto, G: PROYECTOS.gestion.proyecto,
@@ -88,7 +90,7 @@ async function claves(cfg) {
   const r = await cfg.fetch(cfg.jwks); if (!r.ok) falla(503, 'jwks', 'No se pudo verificar la sesión. Probá de nuevo.');
   const d = await r.json(); JWKS = { keys: d.keys || [], exp: cfg.ahora() + 3600000 }; return JWKS.keys;
 }
-export function _reiniciarCaches() { JWKS = null; VERIF = null; }
+export function _reiniciarCaches() { JWKS = null; CUENTAS.clear(); }
 
 // Devuelve { uid, email, nombre } o lanza ErrorVinculo(401). cual = 'feria' | 'gestion'.
 export async function verificarToken(cfg, token, cual) {
@@ -160,28 +162,40 @@ async function leerConVersion(cfg, p, ruta, token) {
   const d = await fs(cfg, 'GET', `${raiz(cfg, p)}/${ruta.split('/').map(encodeURIComponent).join('/')}`, token);
   return d ? { datos: d.fields ? deCampos(d.fields) : {}, ut: d.updateTime } : null;
 }
-async function consulta(cfg, p, coleccion, campo, valor, token, limite = 50) {
+export async function consulta(cfg, p, coleccion, campo, valor, token, limite = 50) {
   const d = await fs(cfg, 'POST', `${raiz(cfg, p)}:runQuery`, token, { structuredQuery: {
     from: [{ collectionId: coleccion }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'EQUAL', value: aValor(valor) } }, limit: limite } });
   return (d || []).filter((x) => x.document).map((x) => ({ id: x.document.name.split('/').pop(), ...deCampos(x.document.fields) }));
 }
-async function commit(cfg, p, token, writes, tx) {
+export async function commit(cfg, p, token, writes, tx) {
   return fs(cfg, 'POST', `${raiz(cfg, p)}:commit`, token, Object.assign({ writes }, tx ? { transaction: tx } : {}));
 }
-const escribir = (cfg, p, ruta, datos, pre) => Object.assign({ update: { name: nombre(cfg, p, ruta), fields: aCampos(datos) } }, pre ? { currentDocument: pre } : {});
+export const escribir = (cfg, p, ruta, datos, pre) => Object.assign({ update: { name: nombre(cfg, p, ruta), fields: aCampos(datos) } }, pre ? { currentDocument: pre } : {});
 const borrar = (cfg, p, ruta) => ({ delete: nombre(cfg, p, ruta) });
-
-// ---------- Usuario verificador (marketplace) ----------
-let VERIF = null;
-async function tokenVerificador(cfg) {
-  if (VERIF && VERIF.exp > cfg.ahora() + 300000 && VERIF.email === cfg.verifEmail) return VERIF.token;
-  const r = await cfg.fetch(`${cfg.idtBase}/accounts:signInWithPassword?key=${PROYECTOS.feria.key}`, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: cfg.verifEmail, password: cfg.verifPass, returnSecureToken: true }) });
-  if (!r.ok) falla(503, 'verificador', 'La conexión con Pekeron Gestión no está disponible en este momento.');
-  const d = await r.json();
-  VERIF = { token: d.idToken, exp: cfg.ahora() + Number(d.expiresIn || 3600) * 1000, email: cfg.verifEmail };
-  return VERIF.token;
+// Escritura con la hora del servidor en un campo (las reglas lo comparan con request.time).
+export const escribirConHora = (cfg, p, ruta, datos, campoHora) => ({ update: { name: nombre(cfg, p, ruta), fields: aCampos(datos) },
+  updateTransforms: [{ fieldPath: campoHora, setToServerValue: 'REQUEST_TIME' }] });
+// Consulta en una subcolección (padre = ruta del documento padre).
+export async function consultaEn(cfg, p, padre, coleccion, campo, valor, token, limite = 30) {
+  const d = await fs(cfg, 'POST', `${raiz(cfg, p)}/${padre}:runQuery`, token, { structuredQuery: {
+    from: [{ collectionId: coleccion }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'EQUAL', value: aValor(valor) } }, limit: limite } });
+  return (d || []).filter((x) => x.document).map((x) => ({ id: x.document.name.split('/').pop(), ...deCampos(x.document.fields) }));
 }
+
+// ---------- Cuentas técnicas del marketplace (verificador; fase 4.3: cuenta de ofertas) ----------
+// Cada cuenta tiene su propio lugar en la caché; un token se reutiliza hasta 5 minutos antes de vencer.
+const CUENTAS = new Map();
+export async function tokenCuenta(cfg, email, pass, cual, mensaje) {
+  const c = CUENTAS.get(cual);
+  if (c && c.exp > cfg.ahora() + 300000 && c.email === email) return c.token;
+  const r = await cfg.fetch(`${cfg.idtBase}/accounts:signInWithPassword?key=${PROYECTOS.feria.key}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password: pass, returnSecureToken: true }) });
+  if (!r.ok) falla(503, cual, mensaje);
+  const d = await r.json();
+  CUENTAS.set(cual, { token: d.idToken, exp: cfg.ahora() + Number(d.expiresIn || 3600) * 1000, email });
+  return d.idToken;
+}
+const tokenVerificador = (cfg) => tokenCuenta(cfg, cfg.verifEmail, cfg.verifPass, 'verificador', 'La conexión con Pekeron Gestión no está disponible en este momento.');
 
 // ---------- Límites de intentos ----------
 async function limite(cfg, vt, clave, max) {
@@ -200,7 +214,7 @@ async function tiendaGestion(cfg, slug) {
   if (!r || !r.sid) falla(404, 'slug', 'No encontramos una tienda de Pekeron Gestión con esa dirección.');
   return { sid: String(r.sid), slug: s };
 }
-async function estadoGestion(cfg, sid) {
+export async function estadoGestion(cfg, sid) {
   const [fe, info] = await Promise.all([leerDoc(cfg, cfg.G, 'feria/' + sid), leerDoc(cfg, cfg.G, `stores/${sid}/public/info`)]);
   return { feria: fe, activa: !!(info && info.enabled && !info.susp), nombre: (info && info.name) || '' };
 }
@@ -212,8 +226,8 @@ async function esAdminGestion(cfg, sid, admin, tokenGestion) {
 }
 
 // ---------- Acciones ----------
-const idVinculo = (sid) => 'g_' + sid;
-const vigenteV = (v, ahora) => !!(v && v.estado === 'verificado' && v.vence > ahora);
+export const idVinculo = (sid) => 'g_' + sid;
+export const vigenteV = (v, ahora) => !!(v && v.estado === 'verificado' && v.vence > ahora);
 const publico = (v) => v && ({ id: v.id, sid: v.sid, slug: v.slug, estado: v.estado, vence: v.vence, verificado: v.verificado, motivo: v.motivo || '' });
 
 export async function pedir(cfg, { token, slug, ip }) {

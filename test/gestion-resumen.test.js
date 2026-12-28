@@ -73,7 +73,7 @@ test('con GESTION_KV, una ubicación usa el refresco que hizo otra (sin leer Fir
   publicar(9000, 'c');
   await onRequestGet({ request: req(), env, waitUntil: (p) => esperas.push(p) });
   await Promise.all(esperas);
-  assert.ok(kv.has('gestion-v4'));
+  assert.ok(kv.has('gestion-v5'));
   // otra ubicación = otro módulo sin memoria
   const otra = await import('../functions/api/gestion.js?kv2');
   pedidas.length = 0;

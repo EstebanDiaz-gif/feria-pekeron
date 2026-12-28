@@ -7,6 +7,8 @@ import { slug as aSlug } from '../lib/util.js';
 import * as G from './gestion.js';
 import * as L from './guardado-local.js';
 import { crearVinculo } from './vinculo.js';
+import { crearOfertasGestion } from './ofertas-gestion.js';
+import * as DG from './demo-gestion.js';
 
 let api = null;
 
@@ -36,7 +38,29 @@ export async function iniciarDatos() {
 }
 
 function conExtras(base) {
-  const cargarGestion = () => base.modo === 'firebase' ? G.cargar() : Promise.resolve({ tiendas: [], publicaciones: [] });
+  // En modo prueba local, solo si se activó el catálogo de ejemplo de Gestión (datos/demo-gestion.js).
+  const cargarGestion = () => base.modo === 'firebase' ? G.cargar() : Promise.resolve(DG.catalogo());
+  // Productos de las tiendas de Gestión conectadas a esta cuenta (fase 4.3). Memoria corta por cuenta: la consulta
+  // de vínculos pasa por el servidor. error = true si no se pudo saber (se ofertan solo publicaciones propias).
+  let mios = { uid: '', t: 0, prom: null };
+  async function productosGestionMios(forzar) {
+    const u = base.auth.actual(); if (!u) return { productos: [], tiendas: [], error: false };
+    if (!forzar && mios.uid === u.uid && mios.prom && Date.now() - mios.t < 5 * 60000) return mios.prom;
+    const prom = (async () => {
+      let vs;
+      try { vs = (await vinculo.estado()).vinculos || []; } catch { return { productos: [], tiendas: [], error: true }; }
+      const sids = new Set(vs.filter((v) => v.estado === 'verificado' && v.vence > Date.now()).map((v) => v.sid));
+      if (!sids.size) return { productos: [], tiendas: [], error: false };
+      const g = await cargarGestion();
+      const productos = g.publicaciones.filter((p) => sids.has(p.sid));
+      const tiendas = [...new Map(productos.map((p) => [p.sid, { sid: p.sid, slug: p.tienda, nombre: p.tiendaNombre, localidad: p.localidad }])).values()];
+      return { productos, tiendas, error: false };
+    })();
+    mios = { uid: u.uid, t: Date.now(), prom };
+    prom.catch(() => { mios = { uid: '', t: 0, prom: null }; });
+    return prom;
+  }
+  const vinculo = crearVinculo(base);
   const quien = () => { const u = base.auth.actual(); return u ? u.uid : 'anon'; };
   const unir = (a, b) => { const v = new Map(); for (const x of [...a, ...b]) if (!v.has(x.id) || v.get(x.id).at < x.at) v.set(x.id, x); return [...v.values()].sort((x, y) => y.at - x.at); };
   return {
@@ -95,7 +119,10 @@ function conExtras(base) {
     },
     async esFavorito(id) { return (await this.favoritos()).some((x) => x.id === id); },
     // ---- Conexión con Pekeron Gestión (fase 4.2) ----
-    vinculo: crearVinculo(base),
+    vinculo,
+    // ---- Ofertas con productos de Gestión (fase 4.3) ----
+    ofertasGestion: crearOfertasGestion(base, cargarGestion),
+    productosGestionMios,
     registrarVisto(p) { L.poner('vistos', p); },
     vistos() { return L.lista('vistos'); },
   };
