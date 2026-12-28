@@ -48,7 +48,8 @@ function conExtras(base) {
     if (!forzar && mios.uid === u.uid && mios.prom && Date.now() - mios.t < 5 * 60000) return mios.prom;
     const prom = (async () => {
       let vs;
-      try { vs = (await vinculo.estado()).vinculos || []; } catch { return { productos: [], tiendas: [], error: true }; }
+      // Sin la conexión habilitada en el servidor (antes de publicar la fase 4.2) no hay tiendas: no es un error.
+      try { vs = (await vinculo.estado()).vinculos || []; } catch (e) { return { productos: [], tiendas: [], error: e.codigo !== 'deshabilitado' }; }
       const sids = new Set(vs.filter((v) => v.estado === 'verificado' && v.vence > Date.now()).map((v) => v.sid));
       if (!sids.size) return { productos: [], tiendas: [], error: false };
       const g = await cargarGestion();
@@ -60,7 +61,10 @@ function conExtras(base) {
     prom.catch(() => { mios = { uid: '', t: 0, prom: null }; });
     return prom;
   }
-  const vinculo = crearVinculo(base);
+  // Al conectar o desconectar una tienda se olvida la memoria de productos de Gestión de la cuenta.
+  const v0 = crearVinculo(base);
+  const vinculo = Object.fromEntries(Object.entries(v0).map(([k, f]) => [k, typeof f !== 'function' || k === 'estado' ? f
+    : async (...a) => { mios = { uid: '', t: 0, prom: null }; return f(...a); }]));
   const quien = () => { const u = base.auth.actual(); return u ? u.uid : 'anon'; };
   const unir = (a, b) => { const v = new Map(); for (const x of [...a, ...b]) if (!v.has(x.id) || v.get(x.id).at < x.at) v.set(x.id, x); return [...v.values()].sort((x, y) => y.at - x.at); };
   return {

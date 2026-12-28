@@ -52,7 +52,8 @@ export async function armar(ctx) {
 
   if (u) tareas.push((async () => {
     const [rec, mias, gm] = await Promise.all([d.consultasRecibidas().catch(() => ({})), d.listar({ uid: u.uid, incluirOcultas: true }),
-      !u.incompleto && d.productosGestionMios ? d.productosGestionMios().catch(() => null) : null]);
+      // Solo cuentas de comercio (las que pueden conectar una tienda): así los demás no consultan el servidor.
+      !u.incompleto && u.tipo === 'comercio' && d.productosGestionMios ? d.productosGestionMios().catch(() => null) : null]);
     // Solo hasta dos rubros/zonas en la campanita; Oportunidades permite explorar todos.
     // No se envía una notificación push ni se escriben documentos por cada vendedor.
     // Fase 4.3: también cuentan los productos de las tiendas de Gestión conectadas a esta cuenta.

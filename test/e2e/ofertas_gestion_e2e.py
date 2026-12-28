@@ -41,6 +41,15 @@ async def correr(pw, ancho, alto, et):
       await d.nuevaSolicitud({titulo:'zapatillas blancas',categoria:'ropa',talle:'40',presupuesto:80000,provincia:'Tucumán',localidad:'San Miguel de Tucumán',paraHoy:false});
       return u.uid})()""")
 
+    # ---------- Comercio que vende SOLO con Gestión (sin publicaciones propias): aviso de oportunidad ----------
+    solo = await pg.evaluate("""(async()=>{const d=await import('/js/datos/local.js');await d.iniciar();
+      const u=await d.auth.registrar({provincia:'Tucumán',localidad:'San Miguel de Tucumán',nombre:'Solo Gestión',tipo:'comercio',whatsapp:'3815222222'});return u.uid})()""")
+    await vinculos(pg, solo, [('prueba-urbana-centro', 'verificado')])
+    await pg.goto(U + '#notificaciones'); await pg.reload(); await pg.wait_for_timeout(2500); await cerrar_capas(pg)   # app recién abierta
+    ok('Nueva oportunidad de venta' in await pg.locator('#app').inner_text(), f'{et}: Actividad avisa oportunidades a un comercio que vende solo con Gestión')
+    await ir(pg, '#oportunidades')
+    ok(await pg.locator('.sol-card').count() == 1 and await pg.locator('.vacio').count() == 0, f'{et}: y puede responderlas desde Oportunidades')
+
     # ---------- Vendedor ----------
     await como(pg, vend); await ir(pg, '#oportunidades')
     t = await pg.locator('[data-tiendas-gestion]').inner_text()
@@ -72,7 +81,7 @@ async def correr(pw, ancho, alto, et):
     ok('Oferta enviada.' in await pg.locator('#toast').inner_text(), f'{et}: oferta con publicación propia sigue funcionando')
     n = await pg.evaluate(f"(async()=>{{const d=await import('/js/datos/local.js');await d.iniciar();await d.auth.usarPerfil('{comp}');const s=await d.miSolicitud();const o=await d.misOfertasRecibidas(s.version);await d.auth.usarPerfil('{vend}');return o.map(x=>x.id)}})()")
     ok(len(n) == 3 and len(set(n)) == 3, f'{et}: tres ofertas distintas, ninguna pisada ({len(n)})')
-    await sh('2-enviadas')
+    await pg.locator('.sol-card').first.screenshot(path=f'{CAP}/ofertas-gestion-{et}-2-enviadas.png')
     # Gestión deja de publicar la Puma (se vendió u ocultó)
     await pg.evaluate("localStorage.setItem('feria.demoGestion.ocultos', JSON.stringify(['g-urbana-centro-zapa-puma-blanca']))")
 
@@ -88,8 +97,8 @@ async def correr(pw, ancho, alto, et):
     ok('Ya no disponible' in caidas and 'Urbana Centro (sucursal)' in caidas and 'ya no lo tiene publicado' in caidas, f'{et}: la oferta del producto que se dejó de publicar queda aparte, con su historial')
     ok(await pg.locator('[data-ofertas-caidas] .btn-wa').count() == 0, f'{et}: sin botón de consulta en las no disponibles')
     ok('No son ofertas' in await pg.locator('#app').inner_text(), f'{et}: las coincidencias se distinguen de las ofertas')
-    await sh('3-comprador')
-    await ir(pg, '#notificaciones', 1500)
+    await rec.screenshot(path=f'{CAP}/ofertas-gestion-{et}-3-comprador.png')
+    await pg.goto(U + '#notificaciones'); await pg.reload(); await pg.wait_for_timeout(2500); await cerrar_capas(pg)
     t = await pg.locator('#app').inner_text()
     ok(t.count('Recibiste una oferta') >= 3, f'{et}: Actividad avisa cada oferta recibida ({t.count("Recibiste una oferta")})')
 
@@ -99,7 +108,7 @@ async def correr(pw, ancho, alto, et):
     caidas = await pg.locator('[data-ofertas-caidas]').inner_text()
     ok('Urbana Calzados' in caidas and 'dejó de estar conectada' in caidas, f'{et}: vínculo revocado → la oferta pasa a no disponible')
     ok('Ofertas recibidas (1)' in await pg.locator('[data-ofertas-recibidas]').inner_text(), f'{et}: queda solo la oferta independiente')
-    await sh('4-revocado')
+    await pg.locator('[data-ofertas-recibidas]').screenshot(path=f'{CAP}/ofertas-gestion-{et}-4-revocado.png')
 
     # ---------- Vendedor: ya no puede ofertar con la tienda revocada; solicitud cerrada en medio del envío ----------
     await pg.evaluate("localStorage.setItem('feria.demoGestion.ocultos','[]')")   # la Puma vuelve a publicarse
