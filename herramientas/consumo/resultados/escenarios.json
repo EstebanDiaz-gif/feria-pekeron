@@ -1,0 +1,123 @@
+{
+ "USO": {
+  "comprador": {
+   "inicio (primera carga": 1,
+   "recargar la app": 1,
+   "buscar \"zapatillas\"": 1.5,
+   "buscar \"remera\"": 1.5,
+   "categoría ropa": 1,
+   "producto": 4,
+   "tienda": 1,
+   "volver al inicio": 2
+  },
+  "conCuenta": 0.3,
+  "conSolicitud": 0.2,
+  "comercio": {
+   "inicio (con sesión": 2,
+   "mi negocio": 2,
+   "oportunidades": 1
+  },
+  "publicacionesPorComercio": 1,
+  "consultasPorComprador": 0.5,
+  "gestionFraccion": 0.3333333333333333,
+  "cambiosGestionPorTienda": 8,
+  "horasActivas": 16,
+  "ubicaciones": 1,
+  "fotosGestionPorComprador": 15,
+  "productosPorTienda": 80
+ },
+ "out": [
+  {
+   "comercios": 5,
+   "compradores": 10,
+   "tiendasGestion": 2,
+   "antes": {
+    "marketplace_lecturas": 19546,
+    "marketplace_escrituras": 15,
+    "gestion_lecturas": 352,
+    "cloudflare_pedidos": 72,
+    "subsolicitudes_max": 11,
+    "transferencia_mb_dia": 5646,
+    "egress_firestore_gb_mes": 100.2
+   },
+   "despues": {
+    "marketplace_lecturas": 5574,
+    "marketplace_escrituras": 20,
+    "gestion_lecturas": 228,
+    "cloudflare_pedidos": 742,
+    "subsolicitudes_max": 5,
+    "transferencia_mb_dia": 65,
+    "egress_firestore_gb_mes": 1.3
+   }
+  },
+  {
+   "comercios": 30,
+   "compradores": 100,
+   "tiendasGestion": 10,
+   "antes": {
+    "marketplace_lecturas": 183520,
+    "marketplace_escrituras": 130,
+    "gestion_lecturas": 1504,
+    "cloudflare_pedidos": 520,
+    "subsolicitudes_max": 51,
+    "transferencia_mb_dia": 52315,
+    "egress_firestore_gb_mes": 967.6
+   },
+   "despues": {
+    "marketplace_lecturas": 49840,
+    "marketplace_escrituras": 160,
+    "gestion_lecturas": 628,
+    "cloudflare_pedidos": 6900,
+    "subsolicitudes_max": 5,
+    "transferencia_mb_dia": 594,
+    "egress_firestore_gb_mes": 12.2
+   }
+  },
+  {
+   "comercios": 100,
+   "compradores": 300,
+   "tiendasGestion": 33,
+   "antes": {
+    "marketplace_lecturas": 556530,
+    "marketplace_escrituras": 400,
+    "gestion_lecturas": 4816,
+    "cloudflare_pedidos": 1660,
+    "subsolicitudes_max": 166,
+    "transferencia_mb_dia": 159018,
+    "egress_firestore_gb_mes": 2920.1
+   },
+   "despues": {
+    "marketplace_lecturas": 152470,
+    "marketplace_escrituras": 500,
+    "gestion_lecturas": 1778,
+    "cloudflare_pedidos": 20960,
+    "subsolicitudes_max": 5,
+    "transferencia_mb_dia": 1810,
+    "egress_firestore_gb_mes": 36.9
+   }
+  },
+  {
+   "comercios": 300,
+   "compradores": 1000,
+   "tiendasGestion": 100,
+   "antes": {
+    "marketplace_lecturas": 1835200,
+    "marketplace_escrituras": 1300,
+    "gestion_lecturas": 14464,
+    "cloudflare_pedidos": 5200,
+    "subsolicitudes_max": 501,
+    "transferencia_mb_dia": 523152,
+    "egress_firestore_gb_mes": 9676.2
+   },
+   "despues": {
+    "marketplace_lecturas": 498400,
+    "marketplace_escrituras": 1600,
+    "gestion_lecturas": 5128,
+    "cloudflare_pedidos": 69000,
+    "subsolicitudes_max": 5,
+    "transferencia_mb_dia": 5943,
+    "egress_firestore_gb_mes": 121.8
+   }
+  }
+ ]
+}

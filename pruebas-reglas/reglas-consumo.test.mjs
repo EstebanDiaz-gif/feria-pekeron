@@ -34,15 +34,15 @@ test('fotos completas: se ven como la publicación (pausada solo el dueño); nad
   await assertFails(getDocs(query(collection(anon(), 'fotosPub'), limit(5))));
 });
 test('fotos completas: solo el dueño, junto con su publicación', async () => {
-  const b = writeBatch(como('v1'));
-  b.set(doc(como('v1'), 'publicaciones/p3'), pub({ creado: 2 })); b.set(doc(como('v1'), 'fotosPub/p3'), { uid: 'v1', fotos: ['a', 'b'] });
+  const v1 = como('v1'), b = writeBatch(v1);
+  b.set(doc(v1, 'publicaciones/p3'), pub({ creado: 2 })); b.set(doc(v1, 'fotosPub/p3'), { uid: 'v1', fotos: ['a', 'b'] });
   await assertSucceeds(b.commit());
   await assertFails(setDoc(doc(como('c1'), 'fotosPub/p1'), { uid: 'c1', fotos: [] }));                  // ajena
   await assertFails(setDoc(doc(como('c1'), 'fotosPub/p9'), { uid: 'c1', fotos: [] }));                  // sin publicación
   await assertFails(setDoc(doc(como('v1'), 'fotosPub/p1'), { uid: 'v1', fotos: Array(7).fill('x') }));   // más de 6
   await assertFails(setDoc(doc(como('v1'), 'fotosPub/p1'), { uid: 'v1', fotos: [], extra: 1 }));
   await assertFails(deleteDoc(doc(como('c1'), 'fotosPub/p1')));
-  const d = writeBatch(como('v1')); d.delete(doc(como('v1'), 'fotosPub/p1')); d.delete(doc(como('v1'), 'publicaciones/p1'));
+  const d = writeBatch(v1); d.delete(doc(v1, 'fotosPub/p1')); d.delete(doc(v1, 'publicaciones/p1'));
   await assertSucceeds(d.commit());
 });
 test('publicación: nfotos y prefijos con forma válida', async () => {

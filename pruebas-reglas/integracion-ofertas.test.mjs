@@ -79,7 +79,7 @@ test('recorrido completo: el vendedor oferta con su catálogo de Gestión, el co
   assert.equal(docs[0].id, 'g_s1');
   assert.equal(o.vendedor, 'v1'); assert.equal(o.tienda, 'Urbana Calzados'); assert.equal(o.producto, 'g-urbana-adidas'); assert.equal(o.precio, 70000);
   const e = await O.estado(cfg(), { token: tk(FER, 'c1') });
-  assert.deepEqual(e.ofertas, [{ id: 'g_s1', disponible: true, motivo: '', producto: 'g-urbana-adidas' }]);
+  assert.deepEqual(e.ofertas, [{ id: 'g_s1', estado: 'disponible', motivo: '', producto: 'g-urbana-adidas', disponible: true }]);
 });
 
 test('el vendedor no puede saltear el servidor escribiendo la oferta en Firestore', async () => {

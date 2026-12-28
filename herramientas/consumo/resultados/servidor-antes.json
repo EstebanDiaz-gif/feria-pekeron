@@ -1,0 +1,345 @@
+{
+ "gestion": {
+  "5": {
+   "fria": {
+    "subsolicitudes": 37,
+    "lecturas": {
+     "controlcompraventa": 41
+    },
+    "escrituras": {},
+    "kb_entrada": 12583,
+    "kb_respuesta": 12657,
+    "cpu_ms": 168,
+    "ms": 234,
+    "cache_ops": 62,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 37
+    }
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 12657,
+    "cpu_ms": 38,
+    "ms": 98,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {}
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 7,
+    "lecturas": {
+     "controlcompraventa": 11
+    },
+    "escrituras": {},
+    "kb_entrada": 4,
+    "kb_respuesta": 12657,
+    "cpu_ms": 43,
+    "ms": 92,
+    "cache_ops": 2,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 7
+    }
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 7,
+    "lecturas": {
+     "controlcompraventa": 11
+    },
+    "escrituras": {},
+    "kb_entrada": 4,
+    "kb_respuesta": 12657,
+    "cpu_ms": 85,
+    "ms": 128,
+    "cache_ops": 32,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 7
+    }
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 9,
+    "lecturas": {
+     "controlcompraventa": 13
+    },
+    "escrituras": {},
+    "kb_entrada": 649,
+    "kb_respuesta": 12657,
+    "cpu_ms": 48,
+    "ms": 90,
+    "cache_ops": 6,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 9
+    }
+   }
+  },
+  "30": {
+   "fria": {
+    "subsolicitudes": 212,
+    "lecturas": {
+     "controlcompraventa": 241
+    },
+    "escrituras": {},
+    "kb_entrada": 75499,
+    "kb_respuesta": 75951,
+    "cpu_ms": 1007,
+    "ms": 1435,
+    "cache_ops": 362,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": true,
+    "porTipo": {
+     "get": 212
+    }
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 75951,
+    "cpu_ms": 211,
+    "ms": 563,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {}
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 32,
+    "lecturas": {
+     "controlcompraventa": 61
+    },
+    "escrituras": {},
+    "kb_entrada": 25,
+    "kb_respuesta": 75951,
+    "cpu_ms": 306,
+    "ms": 697,
+    "cache_ops": 2,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 32
+    }
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 32,
+    "lecturas": {
+     "controlcompraventa": 61
+    },
+    "escrituras": {},
+    "kb_entrada": 25,
+    "kb_respuesta": 75951,
+    "cpu_ms": 673,
+    "ms": 960,
+    "cache_ops": 182,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 32
+    }
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 38,
+    "lecturas": {
+     "controlcompraventa": 67
+    },
+    "escrituras": {},
+    "kb_entrada": 1960,
+    "kb_respuesta": 75951,
+    "cpu_ms": 291,
+    "ms": 686,
+    "cache_ops": 14,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "get": 38
+    }
+   }
+  }
+ },
+ "concurrencia": {
+  "subsolicitudes": 1220,
+  "lecturas": {
+   "controlcompraventa": 1510
+  },
+  "escrituras": {},
+  "kb_entrada": 193413,
+  "kb_respuesta": 0,
+  "cpu_ms": 2967,
+  "ms": 2570,
+  "cache_ops": 1820,
+  "errores": 0,
+  "error": "",
+  "productos": 0,
+  "excede_50": true,
+  "porTipo": {
+   "get": 1220
+  }
+ },
+ "errores": {
+  "primera": {
+   "subsolicitudes": 104,
+   "lecturas": {
+    "controlcompraventa": 127
+   },
+   "escrituras": {},
+   "kb_entrada": 15475,
+   "kb_respuesta": 15546,
+   "cpu_ms": 177,
+   "ms": 239,
+   "cache_ops": 145,
+   "errores": 6,
+   "error": "",
+   "productos": 480,
+   "excede_50": true,
+   "porTipo": {
+    "get": 104
+   }
+  },
+  "segunda": {
+   "subsolicitudes": 32,
+   "lecturas": {
+    "controlcompraventa": 55
+   },
+   "escrituras": {},
+   "kb_entrada": 20,
+   "kb_respuesta": 15546,
+   "cpu_ms": 48,
+   "ms": 98,
+   "cache_ops": 1,
+   "errores": 6,
+   "error": "",
+   "productos": 480,
+   "excede_50": false,
+   "porTipo": {
+    "get": 32
+   }
+  }
+ },
+ "tamanos": {
+  "20": {
+   "fria": {
+    "subsolicitudes": 122,
+    "lecturas": {
+     "controlcompraventa": 151
+    },
+    "escrituras": {},
+    "kb_entrada": 19341,
+    "kb_respuesta": 19433,
+    "cpu_ms": 230,
+    "ms": 325,
+    "cache_ops": 182,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": true,
+    "porTipo": {
+     "get": 122
+    }
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 19433,
+    "cpu_ms": 46,
+    "ms": 121,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {}
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 32,
+    "lecturas": {
+     "controlcompraventa": 61
+    },
+    "escrituras": {},
+    "kb_entrada": 23,
+    "kb_respuesta": 19433,
+    "cpu_ms": 67,
+    "ms": 158,
+    "cache_ops": 2,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "get": 32
+    }
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 32,
+    "lecturas": {
+     "controlcompraventa": 61
+    },
+    "escrituras": {},
+    "kb_entrada": 23,
+    "kb_respuesta": 19433,
+    "cpu_ms": 122,
+    "ms": 199,
+    "cache_ops": 92,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "get": 32
+    }
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 38,
+    "lecturas": {
+     "controlcompraventa": 67
+    },
+    "escrituras": {},
+    "kb_entrada": 1895,
+    "kb_respuesta": 19433,
+    "cpu_ms": 90,
+    "ms": 196,
+    "cache_ops": 14,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "get": 38
+    }
+   }
+  }
+ },
+ "ofertas": {}
+}

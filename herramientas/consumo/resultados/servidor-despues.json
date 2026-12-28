@@ -1,0 +1,727 @@
+{
+ "gestion": {
+  "5": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 19
+    },
+    "escrituras": {},
+    "kb_entrada": 189,
+    "kb_respuesta": 70,
+    "cpu_ms": 25,
+    "ms": 27,
+    "cache_ops": 17,
+    "errores": 0,
+    "error": "",
+    "productos": 240,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 3,
+    "cpu_max_ms": 25,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 27,
+    "productos": 400,
+    "kb_respuesta_final": 116
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 116,
+    "cpu_ms": 0,
+    "ms": 1,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 116,
+    "cpu_ms": 4,
+    "ms": 4,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 116,
+    "cpu_ms": 4,
+    "ms": 5,
+    "cache_ops": 8,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 5
+    },
+    "escrituras": {},
+    "kb_entrada": 49,
+    "kb_respuesta": 116,
+    "cpu_ms": 3,
+    "ms": 5,
+    "cache_ops": 5,
+    "errores": 0,
+    "error": "",
+    "productos": 400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  },
+  "30": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 94
+    },
+    "escrituras": {},
+    "kb_entrada": 707,
+    "kb_respuesta": 70,
+    "cpu_ms": 13,
+    "ms": 13,
+    "cache_ops": 67,
+    "errores": 0,
+    "error": "",
+    "productos": 240,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 11,
+    "cpu_max_ms": 15,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 409,
+    "productos": 2400,
+    "kb_respuesta_final": 698
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 698,
+    "cpu_ms": 0,
+    "ms": 5,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 698,
+    "cpu_ms": 1,
+    "ms": 6,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 698,
+    "cpu_ms": 13,
+    "ms": 15,
+    "cache_ops": 33,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 13
+    },
+    "escrituras": {},
+    "kb_entrada": 147,
+    "kb_respuesta": 698,
+    "cpu_ms": 6,
+    "ms": 11,
+    "cache_ops": 11,
+    "errores": 0,
+    "error": "",
+    "productos": 2400,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  },
+  "100": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 184
+    },
+    "escrituras": {},
+    "kb_entrada": 933,
+    "kb_respuesta": 70,
+    "cpu_ms": 9,
+    "ms": 13,
+    "cache_ops": 147,
+    "errores": 0,
+    "error": "",
+    "productos": 240,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 35,
+    "cpu_max_ms": 17,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 2441,
+    "productos": 8000,
+    "kb_respuesta_final": 2332
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 2332,
+    "cpu_ms": 1,
+    "ms": 11,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 8000,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 2332,
+    "cpu_ms": 2,
+    "ms": 12,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 8000,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 101
+    },
+    "escrituras": {},
+    "kb_entrada": 32,
+    "kb_respuesta": 2332,
+    "cpu_ms": 24,
+    "ms": 34,
+    "cache_ops": 104,
+    "errores": 0,
+    "error": "",
+    "productos": 8000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 124
+    },
+    "escrituras": {},
+    "kb_entrada": 321,
+    "kb_respuesta": 2332,
+    "cpu_ms": 14,
+    "ms": 21,
+    "cache_ops": 25,
+    "errores": 0,
+    "error": "",
+    "productos": 8000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  },
+  "300": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 384
+    },
+    "escrituras": {},
+    "kb_entrada": 997,
+    "kb_respuesta": 71,
+    "cpu_ms": 12,
+    "ms": 24,
+    "cache_ops": 347,
+    "errores": 0,
+    "error": "",
+    "productos": 240,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 101,
+    "cpu_max_ms": 35,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 8604,
+    "productos": 24000,
+    "kb_respuesta_final": 7043
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 7043,
+    "cpu_ms": 3,
+    "ms": 39,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 24000,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 7043,
+    "cpu_ms": 8,
+    "ms": 46,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 24000,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 301
+    },
+    "escrituras": {},
+    "kb_entrada": 96,
+    "kb_respuesta": 7043,
+    "cpu_ms": 76,
+    "ms": 164,
+    "cache_ops": 304,
+    "errores": 0,
+    "error": "",
+    "productos": 24000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 364
+    },
+    "escrituras": {},
+    "kb_entrada": 793,
+    "kb_respuesta": 7043,
+    "cpu_ms": 27,
+    "ms": 62,
+    "cache_ops": 65,
+    "errores": 0,
+    "error": "",
+    "productos": 24000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  }
+ },
+ "concurrencia": {
+  "subsolicitudes": 5,
+  "lecturas": {
+   "controlcompraventa": 106
+  },
+  "escrituras": {},
+  "kb_entrada": 728,
+  "kb_respuesta": 0,
+  "cpu_ms": 12,
+  "ms": 14,
+  "cache_ops": 97,
+  "errores": 0,
+  "error": "",
+  "productos": 0,
+  "excede_50": false,
+  "porTipo": {
+   "get": 1,
+   "batchGet": 4
+  },
+  "parcial": false
+ },
+ "errores": {
+  "primera": {
+   "subsolicitudes": 5,
+   "lecturas": {
+    "controlcompraventa": 106
+   },
+   "escrituras": {},
+   "kb_entrada": 728,
+   "kb_respuesta": 90,
+   "cpu_ms": 10,
+   "ms": 13,
+   "cache_ops": 79,
+   "errores": 0,
+   "error": "",
+   "productos": 300,
+   "excede_50": false,
+   "porTipo": {
+    "get": 1,
+    "batchGet": 4
+   },
+   "parcial": true
+  },
+  "segunda": {
+   "subsolicitudes": 0,
+   "lecturas": {},
+   "escrituras": {},
+   "kb_entrada": 0,
+   "kb_respuesta": 90,
+   "cpu_ms": 0,
+   "ms": 1,
+   "cache_ops": 0,
+   "errores": 0,
+   "error": "",
+   "productos": 300,
+   "excede_50": false,
+   "porTipo": {},
+   "parcial": true
+  }
+ },
+ "tamanos": {
+  "20": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 106
+    },
+    "escrituras": {},
+    "kb_entrada": 728,
+    "kb_respuesta": 90,
+    "cpu_ms": 15,
+    "ms": 15,
+    "cache_ops": 79,
+    "errores": 0,
+    "error": "",
+    "productos": 300,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 3,
+    "cpu_max_ms": 15,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 153,
+    "productos": 600,
+    "kb_respuesta_final": 181
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 181,
+    "cpu_ms": 0,
+    "ms": 1,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 181,
+    "cpu_ms": 0,
+    "ms": 1,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 181,
+    "cpu_ms": 4,
+    "ms": 5,
+    "cache_ops": 33,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 13
+    },
+    "escrituras": {},
+    "kb_entrada": 84,
+    "kb_respuesta": 181,
+    "cpu_ms": 4,
+    "ms": 3,
+    "cache_ops": 11,
+    "errores": 0,
+    "error": "",
+    "productos": 600,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  },
+  "300": {
+   "fria": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 92
+    },
+    "escrituras": {},
+    "kb_entrada": 749,
+    "kb_respuesta": 87,
+    "cpu_ms": 11,
+    "ms": 21,
+    "cache_ops": 65,
+    "errores": 0,
+    "error": "",
+    "productos": 300,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": true
+   },
+   "construccion_completa": {
+    "pedidos": 31,
+    "cpu_max_ms": 16,
+    "subsolicitudes_max": 5,
+    "lecturas_total": 1049,
+    "productos": 9000,
+    "kb_respuesta_final": 2621
+   },
+   "caliente": {
+    "subsolicitudes": 0,
+    "lecturas": {},
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 2621,
+    "cpu_ms": 1,
+    "ms": 23,
+    "cache_ops": 0,
+    "errores": 0,
+    "error": "",
+    "productos": 9000,
+    "excede_50": false,
+    "porTipo": {},
+    "parcial": false
+   },
+   "refresco_sin_cambios": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 2
+    },
+    "escrituras": {},
+    "kb_entrada": 0,
+    "kb_respuesta": 2621,
+    "cpu_ms": 4,
+    "ms": 20,
+    "cache_ops": 1,
+    "errores": 0,
+    "error": "",
+    "productos": 9000,
+    "excede_50": false,
+    "porTipo": {
+     "runQuery": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_instancia_nueva": {
+    "subsolicitudes": 2,
+    "lecturas": {
+     "controlcompraventa": 31
+    },
+    "escrituras": {},
+    "kb_entrada": 10,
+    "kb_respuesta": 2621,
+    "cpu_ms": 23,
+    "ms": 40,
+    "cache_ops": 34,
+    "errores": 0,
+    "error": "",
+    "productos": 9000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 1
+    },
+    "parcial": false
+   },
+   "refresco_10pct_cambia": {
+    "subsolicitudes": 5,
+    "lecturas": {
+     "controlcompraventa": 38
+    },
+    "escrituras": {},
+    "kb_entrada": 179,
+    "kb_respuesta": 2621,
+    "cpu_ms": 16,
+    "ms": 32,
+    "cache_ops": 9,
+    "errores": 0,
+    "error": "",
+    "productos": 9000,
+    "excede_50": false,
+    "porTipo": {
+     "get": 1,
+     "batchGet": 4
+    },
+    "parcial": false
+   }
+  }
+ },
+ "ofertas": {}
+}
