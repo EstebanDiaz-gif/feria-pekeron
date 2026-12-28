@@ -1,8 +1,8 @@
 // Elige el backend: Firebase (datos reales) en los dominios publicados de la Feria; en cualquier otro lado
 // (la compu de desarrollo, una vista previa) modo prueba local, para no mezclar pruebas con datos reales.
 // Encima suma, solo lectura, las tiendas de Pekerón Gestión conectadas a la Feria (datos/gestion.js).
-import { firebase as cfg } from '../config.js';
-import { usarDatosReales } from '../lib/entorno.js';
+import { firebase as cfgReal, firebasePruebas } from '../config.js';
+import { modoDatos } from '../lib/entorno.js';
 import { slug as aSlug } from '../lib/util.js';
 import * as G from './gestion.js';
 import * as L from './guardado-local.js';
@@ -13,15 +13,22 @@ import { PAGINA } from './limites.js';
 
 let api = null;
 
-function usarFirebase() {
+// Fase 4.4: producción usa el proyecto real; el entorno de pruebas, SOLO un proyecto de prueba distinto del real.
+export let entornoDatos = 'local';
+function configElegida() {
   let preferencia;
   try { preferencia = localStorage.getItem('feria.modo'); } catch { /* nada */ }
-  return usarDatosReales(location.origin, preferencia);
+  const m = modoDatos(location.origin, preferencia);
+  if (m === 'real') { entornoDatos = 'real'; return cfgReal; }
+  if (m === 'pruebas' && firebasePruebas && firebasePruebas.apiKey && firebasePruebas.projectId
+    && firebasePruebas.projectId !== cfgReal.projectId && firebasePruebas.apiKey !== cfgReal.apiKey) { entornoDatos = 'pruebas'; return firebasePruebas; }
+  entornoDatos = 'local'; return null;
 }
 
 export async function iniciarDatos() {
   let base;
-  if (cfg && cfg.apiKey && usarFirebase()) {
+  const cfg = configElegida();
+  if (cfg && cfg.apiKey) {
     try {
       base = await import('./firebase.js');
       await base.iniciar(cfg);
@@ -33,7 +40,7 @@ export async function iniciarDatos() {
     base = await import('./local.js');
     await base.iniciar();
   }
-  if (base.modo === 'firebase') G.cargar(); // solo en producción
+  if (base.modo === 'firebase') G.cargar(); // producción o pruebas (cada una con su propio servidor)
   api = conExtras(base);
   return api;
 }

@@ -231,6 +231,9 @@ async function mostrar() {
 
 async function avisoModo() {
   const a = $('#aviso-modo');
+  // Fase 4.4: en el entorno de pruebas se avisa siempre (datos de prueba, nunca reales).
+  const D = await import('./datos/index.js');
+  if (D.entornoDatos === 'pruebas') { a.innerHTML = `${ico('info')}<span><b>Entorno de pruebas:</b> cuentas y datos de prueba, separados de Pekeron real.</span>`; a.hidden = false; return; }
   if (ctx.d.modo !== 'local') return;
   a.innerHTML = ctx.d.memoria
     ? `${ico('info')}<span><b>Modo prueba:</b> este navegador no permite guardar datos, así que lo que cargues se borra al recargar la página.</span>`

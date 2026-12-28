@@ -1,6 +1,6 @@
 // Catálogos ficticios de Pekeron Gestión con el MISMO formato que publica Gestión (usa catpub.js de Gestión para
 // repartir productos y fotos en bloques). Tamaños realistas: miniatura ~45 KB codificada, 70 % de productos con foto.
-import { planear } from '../../../controlcompraventa/catpub.js';
+import { planear } from './copia/catpub.js';
 
 export const G = 'controlcompraventa';
 const foto = (n, i) => 'data:image/jpeg;base64,' + String(i).padStart(8, '0') + 'B'.repeat(n);

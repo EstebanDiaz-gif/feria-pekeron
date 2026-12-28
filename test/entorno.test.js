@@ -73,3 +73,17 @@ test('la app en preview permite recorrer catálogo y tiendas sin tráfico a Gest
     }
   }
 });
+
+test('fase 4.4: modo de datos por dominio (real, pruebas o local)', async () => {
+  const { modoDatos } = await import('../js/lib/entorno.js');
+  assert.equal(modoDatos('https://feria-pekeron.pages.dev'), 'real');
+  assert.equal(modoDatos('https://ronda-development.feria-pekeron.pages.dev'), 'pruebas');
+  assert.equal(modoDatos('https://pekeron-mkt-pruebas.pages.dev'), 'pruebas');
+  assert.equal(modoDatos('https://abc123.pekeron-mkt-pruebas.pages.dev'), 'pruebas');
+  assert.equal(modoDatos('http://ronda-development.feria-pekeron.pages.dev'), 'local');          // sin https
+  assert.equal(modoDatos('https://ronda-development.feria-pekeron.pages.dev:8443'), 'local');
+  assert.equal(modoDatos('https://evil.com/?x=feria-pekeron.pages.dev'), 'local');
+  assert.equal(modoDatos('https://a.b.feria-pekeron.pages.dev'), 'local');
+  assert.equal(modoDatos('http://localhost:8080'), 'local');
+  assert.equal(modoDatos('https://ronda-development.feria-pekeron.pages.dev', 'local'), 'local');
+});

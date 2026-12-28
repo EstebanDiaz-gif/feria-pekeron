@@ -14,6 +14,12 @@ export const firebase = {
   appId: '1:207978315580:web:6f6aa67fe119323a3d2839',
 };
 
+// Fase 4.4: proyecto de Firebase de PRUEBAS (gratis, aparte del real). Se usa solo en las vistas previas de ramas
+// (https://<rama>.feria-pekeron.pages.dev) y en pekeron-mkt-pruebas.pages.dev. Mientras sea null, esos sitios
+// funcionan en modo prueba local. Pegar acá la configuración web del proyecto de prueba (es pública por diseño).
+// Se rechaza cualquier configuración que apunte al proyecto real.
+export const firebasePruebas = null;
+
 // Dominios donde se usan los datos reales (Firebase). En cualquier otro (localhost, vistas previas) la app
 // funciona en modo prueba local. localStorage 'feria.modo' = 'local' desactiva Firebase;
 // el valor 'firebase' nunca habilita Firebase en vistas previas.
