@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { campos } from './ayuda/firestore.js';
+import { campos, fetchFirestore } from './ayuda/firestore.js';
 
 // Fase 4.1: el marketplace lee solo el resumen público y reutiliza los bloques que no cambiaron.
 const IMG = 'data:image/webp;base64,BBBB';
@@ -19,13 +19,7 @@ function publicar(precio, h) {
   docs['stores/s1/public/cat_i0'] = campos({ v: 1, f: [{ k: 'remera', f: IMG }] });
 }
 const pedidas = [];
-globalThis.fetch = async (url) => {
-  const ruta = decodeURIComponent(url.split('/documents/')[1].split('?')[0]);
-  pedidas.push(ruta);
-  if (ruta === 'feria') return new Response(JSON.stringify({ documents: feria }));
-  if (docs[ruta]) return new Response(JSON.stringify({ fields: docs[ruta] }));
-  return new Response('{}', { status: 404 });
-};
+globalThis.fetch = fetchFirestore(docs, feria, pedidas);
 
 test('lee el resumen, no el stock; la tienda sin resumen queda pendiente', async () => {
   publicar(9000, 'a');
@@ -35,7 +29,7 @@ test('lee el resumen, no el stock; la tienda sin resumen queda pendiente', async
   assert.deepEqual(d.pendientes, ['dos']);
   assert.deepEqual(d.tiendas.map((t) => t.slug), ['uno']);
   const r = d.publicaciones.find((p) => p.titulo === 'Remera');
-  assert.equal(r.precio, 9000); assert.equal(r.stock, null); assert.equal(r.ultimas, true); assert.deepEqual(r.fotos, [IMG]);
+  assert.equal(r.precio, 9000); assert.equal(r.stock, null); assert.equal(r.ultimas, true); assert.deepEqual(r.fotos, ['/api/gfoto?s=s1&b=0&h=f1&k=remera']);
   assert.deepEqual(d.publicaciones.find((p) => p.titulo === 'Buzo').variantes.talles, ['L', 'M']);
   assert.ok(!pedidas.some((x) => x.includes('/stock')));
 });
@@ -73,7 +67,7 @@ test('con GESTION_KV, una ubicación usa el refresco que hizo otra (sin leer Fir
   publicar(9000, 'c');
   await onRequestGet({ request: req(), env, waitUntil: (p) => esperas.push(p) });
   await Promise.all(esperas);
-  assert.ok(kv.has('gestion-v5'));
+  assert.ok(kv.has('gestion-v6-produccion'));
   // otra ubicación = otro módulo sin memoria
   const otra = await import('../functions/api/gestion.js?kv2');
   pedidas.length = 0;

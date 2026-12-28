@@ -9,6 +9,7 @@ import * as L from './guardado-local.js';
 import { crearVinculo } from './vinculo.js';
 import { crearOfertasGestion } from './ofertas-gestion.js';
 import * as DG from './demo-gestion.js';
+import { PAGINA } from './limites.js';
 
 let api = null;
 
@@ -76,15 +77,32 @@ function conExtras(base) {
       const propias = await base.listar(f);
       if (f.uid || f.incluirOcultas || f.soloDestacadas) return propias;
       const g = await cargarGestion();
-      const extra = G.filtrar(g.publicaciones, f);
+      let extra = G.filtrar(g.publicaciones, f), mas = !!propias.mas;
+      if (f.paginar) {   // fase 4.4: los productos de Gestión también de a páginas (no miles en una pantalla)
+        const n = f.pagina || 0, tot = extra.length;
+        extra = G.ordenar(extra, f.orden).slice(n * PAGINA, (n + 1) * PAGINA);
+        mas = mas || (n + 1) * PAGINA < tot;
+      }
       if (!extra.length) return propias;
       const todo = G.ordenar([...propias, ...extra], f.orden);
-      return f.limite ? todo.slice(0, f.limite) : todo;
+      const r = f.limite ? todo.slice(0, f.limite) : todo;
+      Object.defineProperty(r, 'mas', { value: mas, enumerable: false });
+      Object.defineProperty(r, 'cursor', { value: propias.cursor, enumerable: false });
+      return r;
     },
     async publicacion(id) {
       if (String(id).startsWith('g-')) return (await cargarGestion()).publicaciones.find((p) => p.id === id) || null;
       return base.publicacion(id);
     },
+    // Fase 4.4: varias por id (propias en consultas de a 30; las de Gestión salen del catálogo ya cargado).
+    async publicacionesPorId(ids) {
+      const g = ids.some((x) => String(x).startsWith('g-')) ? await cargarGestion() : { publicaciones: [] };
+      const m = base.publicacionesPorId ? await base.publicacionesPorId(ids.filter((x) => !String(x).startsWith('g-'))) : new Map();
+      for (const p of g.publicaciones) if (ids.includes(p.id)) m.set(p.id, p);
+      return m;
+    },
+    // Fotos completas de una publicación (las de Gestión ya vienen como enlaces).
+    async fotosDe(p) { return p && (p.origen === 'gestion' || !base.fotosDe) ? (p.fotos || []) : base.fotosDe(p); },
     async tienda(s) {
       const g = (await cargarGestion()).tiendas.find((t) => t.slug === s);
       return g || base.tienda(s);

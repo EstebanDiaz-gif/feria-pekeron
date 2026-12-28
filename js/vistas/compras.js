@@ -14,7 +14,8 @@ export async function vista(root, r, ctx) {
   const k = r.nombre;
   const base = k === 'consultados' ? await ctx.d.consultados() : k === 'favoritos' ? await ctx.d.favoritos() : ctx.d.vistos();
   // Trae el estado actual de cada publicación (pudo venderse, pausarse o borrarse).
-  const items = await Promise.all(base.slice(0, 60).map(async (x) => ({ x, p: await ctx.d.publicacion(x.id).catch(() => null) })));
+  const m = ctx.d.publicacionesPorId ? await ctx.d.publicacionesPorId(base.slice(0, 60).map((x) => x.id)).catch(() => new Map()) : null;
+  const items = await Promise.all(base.slice(0, 60).map(async (x) => ({ x, p: m ? m.get(x.id) || null : await ctx.d.publicacion(x.id).catch(() => null) })));
   const nota = !ctx.usuario && k !== 'vistos' ? `<p class="nota nota-lista">${ico('info')} Se guardan en este celular. <a href="#registrarse">Creá tu cuenta</a> para tenerlos en todos lados.</p>` : '';
 
   root.innerHTML = `

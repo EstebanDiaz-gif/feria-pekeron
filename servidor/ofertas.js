@@ -19,6 +19,7 @@
 // Nada se escribe en Gestión: no se descuenta stock, no se reserva ni se registra una venta.
 import * as V from './vinculo.js';
 import { normalizar } from '../js/lib/util.js';
+import { crearLimite } from './limite.js';
 
 const falla = (estado, codigo, mensaje) => { throw new V.ErrorVinculo(estado, codigo, mensaje); };
 export const habilitado = (cfg) => !!(cfg.ofertEmail && cfg.ofertPass);
@@ -77,13 +78,18 @@ async function bloque(cfg, sid, id, h) {
   if (h) BLOQUES.set(k, d);
   return d;
 }
-export function _reiniciar() { BLOQUES.clear(); ENVIOS.clear(); }
+export function _reiniciar() { BLOQUES.clear(); ENVIOS.reiniciar(); POR_IP.reiniciar(); ESTADOS_UID.reiniciar(); }
 
 // Devuelve { tienda, producto } o lanza un error con el motivo. Sin caché para tienda, cabecera e info: así un
 // producto que se ocultó, se borró o se quedó sin stock deja de poder ofertarse en cuanto Gestión lo publica.
 export async function productoGestion(cfg, sid, k) {
-  const [fe, info, C] = await Promise.all([V.leerDoc(cfg, cfg.G, 'feria/' + sid), V.leerDoc(cfg, cfg.G, `stores/${sid}/public/info`),
-    V.leerDoc(cfg, cfg.G, `stores/${sid}/public/cat`)]);
+  // Fase 4.4: los tres documentos en una sola subsolicitud.
+  const m = await V.leerVarios(cfg, cfg.G, ['feria/' + sid, `stores/${sid}/public/info`, `stores/${sid}/public/cat`]);
+  const fe = m.get('feria/' + sid), info = m.get(`stores/${sid}/public/info`), C = m.get(`stores/${sid}/public/cat`);
+  return productoDe(cfg, sid, k, fe, info, C);
+}
+// Con los documentos de la tienda ya leídos (sirve para una oferta o para varias juntas).
+async function productoDe(cfg, sid, k, fe, info, C, bloquesLeidos) {
   if (!fe) falla(409, 'tienda', 'Esta tienda ya no está en el marketplace.');
   if (!info || !info.enabled || info.susp || !info.slug) falla(409, 'tienda', 'El catálogo de esta tienda está apagado.');
   const tienda = {
@@ -102,8 +108,9 @@ export async function productoGestion(cfg, sid, k) {
     }
   } else {
     if (k.startsWith('l:') || !C || C.v !== 1 || C.on === false || !(C.n > 0)) falla(409, 'producto', 'Ese producto ya no está disponible.');
-    const i = parseInt(hashK(k), 36) % C.n;
-    const x = ((await bloque(cfg, sid, 'cat_d' + i, (C.hd || [])[i] || '')).p || []).find((y) => y && y.k === k);
+    const i = parseInt(hashK(k), 36) % C.n, h = (C.hd || [])[i] || '';
+    const b = (bloquesLeidos && bloquesLeidos.get(`${sid}/cat_d${i}/${h}`)) || await bloque(cfg, sid, 'cat_d' + i, h);
+    const x = ((b || {}).p || []).find((y) => y && y.k === k);
     if (x && !x.nf && !x.dm && (x.pn || x.pm)) producto = { k, titulo: String(x.n || ''), base: x.pn || x.pm, talles: (x.z || []).map(String) };
   }
   if (!producto || !producto.titulo) falla(409, 'producto', 'Ese producto ya no está disponible.');
@@ -121,12 +128,11 @@ function entrada(b) {
   if (mensaje.length > 300) falla(400, 'datos', 'El mensaje admite hasta 300 caracteres.');
   return { comprador, version, sid, k, mensaje };
 }
-const ENVIOS = new Map();
-function frenar(cfg, uid) {
-  const ahora = cfg.ahora(), e = ENVIOS.get(uid);
-  if (e && e.desde > ahora - LIMITE.minutos * 60000) { if (e.n >= LIMITE.envios) falla(429, 'intentos', 'Enviaste muchas ofertas seguidas. Esperá unos minutos.'); e.n++; }
-  else { if (ENVIOS.size > 5000) ENVIOS.clear(); ENVIOS.set(uid, { n: 1, desde: ahora }); }
-}
+const ENVIOS = crearLimite({ max: LIMITE.envios, minutos: LIMITE.minutos });
+const POR_IP = crearLimite({ max: 60, minutos: 10 });          // antes de verificar el token (no gasta nada)
+const ESTADOS_UID = crearLimite({ max: 30, minutos: 10 });
+function frenar(cfg, uid) { if (!ENVIOS.tomar(uid, cfg.ahora())) falla(429, 'intentos', 'Enviaste muchas ofertas seguidas. Esperá unos minutos.'); }
+function frenarIp(cfg, ip) { if (!POR_IP.tomar(ip, cfg.ahora())) falla(429, 'intentos', 'Demasiados pedidos seguidos. Esperá unos minutos.'); }
 async function leer(cfg, ruta, token, codigo, mensaje) {
   try { return await V.leerDoc(cfg, cfg.F, ruta, token); }
   catch (e) { if (e.status === 403) falla(409, codigo, mensaje); throw e; }
@@ -136,6 +142,7 @@ const canal = (x) => [x.provincia, x.localidad, x.categoria].map(normalizar).joi
 
 // ---------- Enviar (o actualizar) una oferta ----------
 export async function enviar(cfg, b = {}) {
+  frenarIp(cfg, b.ip);
   const u = await V.verificarToken(cfg, b.token, 'feria');
   const d = entrada(b);
   if (d.comprador === u.uid) falla(400, 'propia', 'No podés responder a tu propia solicitud.');
@@ -182,33 +189,82 @@ export async function enviar(cfg, b = {}) {
 }
 
 // ---------- Estado de las ofertas integradas que recibió el comprador ----------
-// Para cada oferta de Gestión: ¿sigue vigente el vínculo y el producto sigue publicado? Un error al verificar
-// devuelve disponible = false con motivo 'verificacion' (nunca se muestra como disponible algo sin confirmar).
+// Para cada oferta de Gestión: ¿sigue vigente el vínculo, el producto sigue publicado y con el talle ofertado?
+//   estado 'disponible'     se puede consultar.
+//   estado 'no-disponible'  definitivo (motivo: producto, talle, vinculo, tienda): el producto o la tienda ya no están.
+//   estado 'sin-verificar'  no se pudo comprobar ahora (error de conexión): no se muestra como disponible, pero
+//                           tampoco como perdida; se reintenta después.
+// Fase 4.4: hasta 30 ofertas por pedido (el comprador manda los ids que está viendo; con más de 30 ofertas pide de
+// a tandas). Todo se lee agrupado: vínculos en una subsolicitud, tiendas en otra y bloques en otra.
 const ESTADOS = new Map();
+const idOk = (x) => typeof x === 'string' && /^g_[A-Za-z0-9_-]{1,64}$/.test(x);
 export async function estado(cfg, b = {}) {
+  frenarIp(cfg, b.ip);
   const u = await V.verificarToken(cfg, b.token, 'feria');
+  if (!ESTADOS_UID.tomar(u.uid, cfg.ahora())) falla(429, 'intentos', 'Demasiados pedidos seguidos. Esperá unos minutos.');
   const sol = await leer(cfg, 'solicitudes/' + u.uid, b.token, 'solicitud', '');
   if (!sol) return { ofertas: [] };
-  const ofertas = (await V.consultaEn(cfg, cfg.F, 'solicitudes/' + u.uid, 'ofertas', 'version', sol.version, b.token, 30)).filter((o) => o.origen === 'gestion');
+  let ofertas;
+  if (Array.isArray(b.ids)) {
+    const ids = [...new Set(b.ids.filter(idOk))].slice(0, 30);
+    if (!ids.length) return { ofertas: [] };
+    const m = await V.leerVarios(cfg, cfg.F, ids.map((id) => `solicitudes/${u.uid}/ofertas/${id}`), b.token);
+    ofertas = ids.map((id) => { const o = m.get(`solicitudes/${u.uid}/ofertas/${id}`); return o && o.origen === 'gestion' && o.version === sol.version ? { id, ...o } : null; }).filter(Boolean);
+  } else {
+    ofertas = (await V.consultaEn(cfg, cfg.F, 'solicitudes/' + u.uid, 'ofertas', 'version', sol.version, b.token, 30)).filter((o) => o.origen === 'gestion');
+  }
   if (!ofertas.length) return { ofertas: [] };
-  const ot = await tokenOfertas(cfg), ahora = cfg.ahora();
-  const res = await Promise.all(ofertas.map(async (o) => {
-    const clave = `${o.sid}|${o.k}|${o.vendedor}`, c = ESTADOS.get(clave);
-    if (c && c.t > ahora - 60000) return { id: o.id, ...c.r };
+  const ahora = cfg.ahora(), res = new Map(), pendientes = [];
+  for (const o of ofertas) {
+    const c = ESTADOS.get(`${o.sid}|${o.k}|${o.vendedor}|${o.talle || ''}`);
+    if (c && c.t > ahora - 60000) res.set(o.id, c.r); else pendientes.push(o);
+  }
+  if (pendientes.length) {
     let r;
-    try {
-      const v = await V.leerDoc(cfg, cfg.F, 'vinculos/' + V.idVinculo(o.sid), ot);
-      if (!v || v.uid !== o.vendedor || !V.vigenteV(v, ahora)) r = { disponible: false, motivo: 'vinculo' };
-      else {
-        const { tienda, producto } = await productoGestion(cfg, o.sid, o.k);
-        r = tienda.fu === v.uid && tienda.fg === v.fg ? { disponible: true, motivo: '', producto: producto.id } : { disponible: false, motivo: 'vinculo' };
-      }
-    } catch (e) {
-      r = e instanceof V.ErrorVinculo ? { disponible: false, motivo: e.codigo } : { disponible: false, motivo: 'verificacion' };
+    try { r = await estadosVarios(cfg, pendientes, ahora); }
+    catch { r = new Map(pendientes.map((o) => [o.id, { estado: 'sin-verificar', motivo: 'verificacion' }])); }
+    for (const o of pendientes) {
+      const x = r.get(o.id) || { estado: 'sin-verificar', motivo: 'verificacion' };
+      res.set(o.id, x);
+      if (x.estado !== 'sin-verificar') { if (ESTADOS.size > 2000) ESTADOS.clear(); ESTADOS.set(`${o.sid}|${o.k}|${o.vendedor}|${o.talle || ''}`, { t: ahora, r: x }); }
     }
-    if (r.motivo !== 'verificacion') { if (ESTADOS.size > 2000) ESTADOS.clear(); ESTADOS.set(clave, { t: ahora, r }); }
-    return { id: o.id, ...r };
-  }));
-  return { ofertas: res };
+  }
+  return { ofertas: ofertas.map((o) => { const x = res.get(o.id); return { id: o.id, ...x, disponible: x.estado === 'disponible' }; }) };
+}
+async function estadosVarios(cfg, ofertas, ahora) {
+  const ot = await tokenOfertas(cfg);
+  const sids = [...new Set(ofertas.map((o) => o.sid).filter((x) => typeof x === 'string' && x && !x.includes('/')))];
+  const [vs, gs] = await Promise.all([
+    V.leerVarios(cfg, cfg.F, sids.map((sid) => 'vinculos/' + V.idVinculo(sid)), ot),
+    V.leerVarios(cfg, cfg.G, sids.flatMap((sid) => ['feria/' + sid, `stores/${sid}/public/info`, `stores/${sid}/public/cat`])),
+  ]);
+  // Bloques necesarios (uno por producto, por hash), en una sola tanda.
+  const necesarios = new Map();
+  for (const o of ofertas) {
+    const C = gs.get(`stores/${o.sid}/public/cat`);
+    if (C && C.v === 1 && C.n > 0 && typeof o.k === 'string' && !o.k.startsWith('l:')) {
+      const i = parseInt(hashK(o.k), 36) % C.n, h = (C.hd || [])[i] || '';
+      if (!h || !BLOQUES.has(`${o.sid}/cat_d${i}/${h}`)) necesarios.set(`${o.sid}/cat_d${i}/${h}`, `stores/${o.sid}/public/cat_d${i}`);
+    }
+  }
+  const leidos = new Map();
+  if (necesarios.size) {
+    const m = await V.leerVarios(cfg, cfg.G, [...necesarios.values()]);
+    for (const [clave, ruta] of necesarios) { const d = m.get(ruta) || {}; leidos.set(clave, d); if (!clave.endsWith('/')) BLOQUES.set(clave, d); }
+  }
+  const out = new Map();
+  for (const o of ofertas) {
+    const v = vs.get('vinculos/' + V.idVinculo(o.sid));
+    if (!v || v.uid !== o.vendedor || !V.vigenteV(v, ahora)) { out.set(o.id, { estado: 'no-disponible', motivo: 'vinculo' }); continue; }
+    try {
+      const { tienda, producto } = await productoDe(cfg, o.sid, o.k, gs.get('feria/' + o.sid), gs.get(`stores/${o.sid}/public/info`), gs.get(`stores/${o.sid}/public/cat`), leidos);
+      if (tienda.fu !== v.uid || tienda.fg !== v.fg) out.set(o.id, { estado: 'no-disponible', motivo: 'vinculo' });
+      else if (o.talle && !producto.talles.some((z) => normalizar(z) === normalizar(o.talle))) out.set(o.id, { estado: 'no-disponible', motivo: 'talle' });
+      else out.set(o.id, { estado: 'disponible', motivo: '', producto: producto.id });
+    } catch (e) {
+      out.set(o.id, e instanceof V.ErrorVinculo ? { estado: 'no-disponible', motivo: e.codigo } : { estado: 'sin-verificar', motivo: 'verificacion' });
+    }
+  }
+  return out;
 }
 export function _reiniciarEstados() { ESTADOS.clear(); }

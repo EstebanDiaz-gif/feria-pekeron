@@ -1,0 +1,236 @@
+{
+ "anonimo": [
+  {
+   "paso": "inicio (primera carga, incluye arranque)",
+   "lecturas": 31,
+   "escrituras": 0,
+   "consultas": 2,
+   "kb_firestore": 1,
+   "api_llamadas": 1,
+   "kb_api": 75961,
+   "por_coleccion": {
+    "fundadores": 30,
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "buscar \"zapatillas\"",
+   "lecturas": 404,
+   "escrituras": 0,
+   "consultas": 6,
+   "kb_firestore": 84243,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 392,
+    "tiendas": 12
+   }
+  },
+  {
+   "paso": "buscar \"remera\"",
+   "lecturas": 364,
+   "escrituras": 0,
+   "consultas": 5,
+   "kb_firestore": 75733,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 352,
+    "tiendas": 12
+   }
+  },
+  {
+   "paso": "categoría ropa",
+   "lecturas": 100,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 21007,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 100
+   }
+  },
+  {
+   "paso": "producto",
+   "lecturas": 9,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 1509,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 8,
+    "tiendas": 1
+   }
+  },
+  {
+   "paso": "tienda",
+   "lecturas": 21,
+   "escrituras": 0,
+   "consultas": 2,
+   "kb_firestore": 4202,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "tiendas": 1,
+    "publicaciones": 20
+   }
+  },
+  {
+   "paso": "volver al inicio",
+   "lecturas": 76,
+   "escrituras": 0,
+   "consultas": 5,
+   "kb_firestore": 13683,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 64,
+    "tiendas": 12
+   }
+  },
+  {
+   "paso": "recargar la app",
+   "lecturas": 31,
+   "escrituras": 0,
+   "consultas": 2,
+   "kb_firestore": 1,
+   "api_llamadas": 1,
+   "kb_api": 75961,
+   "por_coleccion": {
+    "fundadores": 30,
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ],
+ "comprador": [
+  {
+   "paso": "inicio (con sesión: campanita)",
+   "lecturas": 32,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 1,
+   "api_llamadas": 1,
+   "kb_api": 75961,
+   "por_coleccion": {
+    "usuarios": 1,
+    "fundadores": 30,
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "actividad",
+   "lecturas": 191,
+   "escrituras": 0,
+   "consultas": 32,
+   "kb_firestore": 23815,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 112,
+    "tiendas": 12,
+    "usuarios/favoritos": 24,
+    "solicitudes": 1,
+    "usuarios/consultados": 10,
+    "solicitudes/ofertas": 30
+   }
+  },
+  {
+   "paso": "lo que necesito (35 ofertas)",
+   "lecturas": 361,
+   "escrituras": 0,
+   "consultas": 33,
+   "kb_firestore": 70132,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "solicitudes": 1,
+    "solicitudes/ofertas": 30,
+    "publicaciones": 330
+   }
+  },
+  {
+   "paso": "favoritos",
+   "lecturas": 24,
+   "escrituras": 0,
+   "consultas": 13,
+   "kb_firestore": 2586,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "usuarios/favoritos": 12,
+    "publicaciones": 12
+   }
+  },
+  {
+   "paso": "volver al inicio",
+   "lecturas": 64,
+   "escrituras": 0,
+   "consultas": 4,
+   "kb_firestore": 11098,
+   "api_llamadas": 0,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 52,
+    "tiendas": 12
+   }
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ],
+ "vendedor": [
+  {
+   "paso": "inicio (con sesión: campanita)",
+   "lecturas": 32,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 1,
+   "api_llamadas": 1,
+   "kb_api": 75961,
+   "por_coleccion": {
+    "usuarios": 1,
+    "fundadores": 30,
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "mi negocio",
+   "lecturas": 254,
+   "escrituras": 0,
+   "consultas": 15,
+   "kb_firestore": 28020,
+   "api_llamadas": 2,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 132,
+    "tiendas": 13,
+    "consultas": 100,
+    "solicitudes": 6
+   }
+  },
+  {
+   "paso": "oportunidades",
+   "lecturas": 25,
+   "escrituras": 0,
+   "consultas": 2,
+   "kb_firestore": 4203,
+   "api_llamadas": 1,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 20,
+    "solicitudes": 5
+   }
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ]
+}

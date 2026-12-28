@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Pruebas de firestore.rules en el emulador (proyecto demo-*, sin conexión a Firebase real)",
   "scripts": {
-    "test": "node --test --test-concurrency=1 --test-reporter=spec reglas.test.mjs integracion.test.mjs reglas-ofertas.test.mjs integracion-ofertas.test.mjs"
+    "test": "node --test --test-concurrency=1 --test-reporter=spec reglas.test.mjs integracion.test.mjs reglas-ofertas.test.mjs integracion-ofertas.test.mjs reglas-consumo.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.2",

@@ -9,7 +9,9 @@ import { avatar, grilla, vacio, atras } from './componentes.js';
 export async function vista(root, r, ctx) {
   const t = await ctx.d.tienda(r.param);
   if (!t) { root.innerHTML = vacio('No encontramos esta tienda', 'Revisá que el link esté bien escrito.', '<a class="btn btn-pri" href="#tiendas">Ver tiendas</a>'); return; }
-  const prods = await ctx.d.listar({ tienda: t.slug });
+  // Fase 4.4: de a páginas ("Ver más"), no todo el catálogo de una.
+  const prods = await ctx.d.listar({ tienda: t.slug, paginar: true });
+  let pagina = 0, cursor = prods.cursor, mas = prods.mas;
   const mia = ctx.usuario && ctx.usuario.uid === t.uid;
   const portada = srcSeguro(t.portada);
   // Sin portada cargada: se arma con las fotos de sus productos (datos reales de la tienda).
@@ -39,11 +41,22 @@ export async function vista(root, r, ctx) {
       </div>
       ${mia ? `<p class="nota">${ico('info')}<span>Es tu tienda. <a href="#mi-tienda">Editar datos</a> · <a href="#publicar">Publicar producto</a></span></p>` : ''}
     </div>
-    <section class="seccion"><div class="seccion-cab"><h2>Catálogo</h2><span class="txt-sec">${prods.length} ${prods.length === 1 ? 'producto' : 'productos'}</span></div>
-      ${prods.length ? grilla(prods, { mostrarTienda: false }) : vacio('Esta tienda todavía no publicó productos', mia ? 'Publicá tu primer producto y aparece acá.' : 'Volvé a mirar en unos días.', mia ? '<a class="btn btn-pri" href="#publicar">Publicar</a>' : '', 'tienda')}
+    <section class="seccion" data-catalogo><div class="seccion-cab"><h2>Catálogo</h2><span class="txt-sec" data-cuantos>${prods.length}${mas ? '+' : ''} ${prods.length === 1 ? 'producto' : 'productos'}</span></div>
+      ${prods.length ? `<div data-grillas>${grilla(prods, { mostrarTienda: false })}</div>${mas ? '<div class="centro" style="padding:16px"><button class="btn btn-sec" data-mas>Ver más productos</button></div>' : ''}` : vacio('Esta tienda todavía no publicó productos', mia ? 'Publicá tu primer producto y aparece acá.' : 'Volvé a mirar en unos días.', mia ? '<a class="btn btn-pri" href="#publicar">Publicar</a>' : '', 'tienda')}
     </section>`;
 
   protegerWhatsApp(root, ctx, { vendedor: t.nombre });
+  const bMas = root.querySelector('[data-mas]');
+  if (bMas) bMas.onclick = async () => {
+    bMas.disabled = true;
+    try {
+      const l = await ctx.d.listar({ tienda: t.slug, paginar: true, pagina: ++pagina, cursor });
+      cursor = l.cursor; mas = l.mas; prods.push(...l);
+      root.querySelector('[data-grillas]').insertAdjacentHTML('beforeend', grilla(l, { mostrarTienda: false }));
+      root.querySelector('[data-cuantos]').textContent = `${prods.length}${mas ? '+' : ''} productos`;
+      if (!mas) bMas.parentElement.remove(); else bMas.disabled = false;
+    } catch (e) { bMas.disabled = false; toast(e.message, 'error'); }
+  };
   root.querySelector('[data-atras]').onclick = () => atras(ctx, 'tiendas');
   root.querySelector('[data-link]').onclick = async () => {
     if (navigator.share) { try { await navigator.share({ title: t.nombre, text: `${t.nombre} en Pekeron`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }

@@ -6,6 +6,12 @@
 //   POST desvincular-gestion  {sid}   token de Pekeron Gestión (administrador)
 // El token va en "Authorization: Bearer …". Sin VERIF_EMAIL/VERIF_PASS/VINCULO_PIMIENTA responde 503 (no habilitado).
 import * as V from '../../../servidor/vinculo.js';
+import { entorno } from '../../../servidor/entorno.js';
+import { crearLimite } from '../../../servidor/limite.js';
+
+// Fase 4.4: freno por IP en memoria ANTES de verificar tokens o leer Firestore (los límites con Firestore cuestan
+// lecturas y escrituras; este no). Los límites de intentos de la fase 4.2 siguen igual.
+const POR_IP = crearLimite({ max: 60, minutos: 10 });
 
 // Pekeron Gestión llama desde sus propios dominios (los mismos que acepta su servidor de pagos).
 const ORIGENES_GESTION = ['https://pekeronapp.com', 'https://www.pekeronapp.com', 'https://estebandiaz-gif.github.io', 'https://pekeron-pruebas.pages.dev'];
@@ -32,8 +38,10 @@ export async function onRequest({ request, env = {}, params }) {
   if (request.method !== 'POST') return resp({ error: 'Método no permitido' }, 405, h);
   const fn = ACCIONES[params && params.accion];
   if (!fn) return resp({ error: 'No existe' }, 404, h);
-  const cfg = V.configDesdeEnv(env);
-  if (!V.habilitado(cfg)) return resp({ error: 'La conexión con Pekeron Gestión todavía no está habilitada.', codigo: 'deshabilitado' }, 503, h);
+  const ent = entorno(request.url, env);
+  const cfg = V.configDesdeEnv(env, { entorno: ent });
+  if (!ent || !V.habilitado(cfg)) return resp({ error: 'La conexión con Pekeron Gestión todavía no está habilitada.', codigo: 'deshabilitado' }, 503, h);
+  if (!POR_IP.tomar(request.headers.get('cf-connecting-ip') || '')) return resp({ error: 'Demasiados pedidos seguidos. Esperá unos minutos.', codigo: 'intentos' }, 429, h);
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   let b = {}; try { b = await request.json(); } catch { /* cuerpo vacío */ }
   try {

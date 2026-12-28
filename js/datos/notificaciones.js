@@ -96,30 +96,42 @@ export async function armar(ctx) {
     });
   })());
   tareas.push((async () => {
+    // Fase 4.4: "se vendió" y "bajó de precio" se revisan como mucho cada 30 minutos por cuenta (antes, cada 3) y
+    // en consultas de a 30 (antes, una lectura y un pedido por cada favorito o consultado).
+    const clave = 'feria.notif.compras.' + (u ? u.uid : 'anon');
+    let g = null; try { g = JSON.parse(localStorage.getItem(clave) || 'null'); } catch { /* nada */ }
+    if (g && ahora - g.t < 30 * 60000 && Array.isArray(g.l)) { r.compras.push(...g.l); return; }
+    const loc = [];
     const [favs, cons] = await Promise.all([d.favoritos().catch(() => []), d.consultados().catch(() => [])]);
+    const ids = [...favs.slice(0, 12), ...cons.slice(0, 10)].map((x) => x.id);
+    const pubs = d.publicacionesPorId ? await d.publicacionesPorId(ids).catch(() => new Map()) : new Map();
+    const leer = async (id) => (d.publicacionesPorId ? pubs.get(id) || null : await d.publicacion(id).catch(() => null));
     const vistos = new Set();
-    for (const f of favs.slice(0, 12)) {   // los 12 más recientes: cada uno es una lectura
-      const p = await d.publicacion(f.id).catch(() => null);
+    for (const f of favs.slice(0, 12)) {   // los 12 más recientes
+      const p = await leer(f.id);
       vistos.add(f.id);
       if (!p) continue;
       if (p.disponibilidad === 'vendida') {
-        r.compras.push({ id: 'fv-' + f.id, pub: p, at: p.actualizado || f.at, link: '#producto-' + p.id, titulo: 'Un favorito se vendió', texto: `“${p.titulo}” ya no está disponible.` });
+        loc.push({ id: 'fv-' + f.id, pub: p, at: p.actualizado || f.at, link: '#producto-' + p.id, titulo: 'Un favorito se vendió', texto: `“${p.titulo}” ya no está disponible.` });
       } else if (f.precio && p.precio < f.precio && p.disponibilidad === 'disponible') {
-        r.compras.push({ id: 'fp-' + f.id + '-' + p.precio, pub: p, at: p.actualizado || ahora, link: '#producto-' + p.id,
+        loc.push({ id: 'fp-' + f.id + '-' + p.precio, pub: p, at: p.actualizado || ahora, link: '#producto-' + p.id,
           titulo: '¡Bajó de precio!', texto: `“${p.titulo}” ahora está ${fmtPrecio(p.precio)} (antes ${fmtPrecio(f.precio)}).` });
       }
     }
     for (const c of cons.slice(0, 10)) {
       if (vistos.has(c.id)) continue;
-      const p = await d.publicacion(c.id).catch(() => null);
+      const p = await leer(c.id);
       if (p && p.disponibilidad === 'vendida') {
-        r.compras.push({ id: 'cv-' + c.id, pub: p, at: p.actualizado || c.at, link: '#producto-' + p.id, titulo: 'Se vendió algo que consultaste', texto: `“${p.titulo}” ya fue vendido.` });
+        loc.push({ id: 'cv-' + c.id, pub: p, at: p.actualizado || c.at, link: '#producto-' + p.id, titulo: 'Se vendió algo que consultaste', texto: `“${p.titulo}” ya fue vendido.` });
       }
     }
+    r.compras.push(...loc);
+    try { localStorage.setItem(clave, JSON.stringify({ t: ahora, l: loc.map(({ pub, ...x }) => ({ ...x, pub: pub ? { id: pub.id, titulo: pub.titulo, fotos: (pub.fotos || []).slice(0, 1), precio: pub.precio } : undefined })) })); } catch { /* nada */ }
   })());
 
   tareas.push((async () => {
-    const l = await d.listar({ limite: 40 });
+    // Fase 4.4: la misma consulta que "Lo más nuevo" del inicio (se reutiliza: no vuelve a leer).
+    const l = await d.listar({ limite: 30 });
     // Un aviso por tienda (no uno por producto): "Casa Verde publicó 3 productos nuevos".
     const grupos = new Map();
     for (const p of l) {

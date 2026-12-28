@@ -11,12 +11,26 @@ export function cargar() {
     prom = fetch('api/gestion', { headers: { accept: 'application/json' } })
       .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : VACIO))
       .then((d) => {
-        const pubs = (d.publicaciones || []).map((p) => ({ ...p, palabras: palabras(p.titulo, p.descripcion, p.subcategoria, p.tiendaNombre) }));
-        return { tiendas: d.tiendas || [], publicaciones: pubs };
+        const h = hidratar(d);
+        const pubs = h.publicaciones.map((p) => ({ ...p, palabras: palabras(p.titulo, p.descripcion, p.subcategoria, p.tiendaNombre) }));
+        return { tiendas: h.tiendas, publicaciones: pubs };
       })
       .catch(() => VACIO);
   }
   return prom;
+}
+
+// Fase 4.4: /api/gestion manda los datos de cada tienda una sola vez; acá se completan en cada producto.
+// (Si un producto ya trae sus datos, como en respuestas viejas guardadas en caché, se respetan.)
+export function hidratar(d = {}) {
+  const tiendas = d.tiendas || [], porSid = new Map(tiendas.filter((t) => t.sid).map((t) => [t.sid, t]));
+  const publicaciones = (d.publicaciones || []).map((p) => {
+    const t = porSid.get(p.sid); if (!t || p.tiendaNombre) return p;
+    return { origen: 'gestion', uid: 'gestion:' + t.sid, tienda: t.slug, tiendaNombre: t.nombre, vendedorNombre: t.nombre, whatsapp: t.whatsapp,
+      provincia: t.provincia, localidad: t.localidad, barrio: '', estado: 'nuevo', disponibilidad: 'disponible', destacada: false, creado: null,
+      linkCatalogo: t.linkCatalogo, categoria: t.categoria, ultimas: false, ...p };
+  });
+  return { ...d, tiendas, publicaciones };
 }
 
 export function filtrar(l, f = {}) {

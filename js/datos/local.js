@@ -5,6 +5,7 @@
 import { palabras, coincide, idNuevo, slug as aSlug } from '../lib/util.js';
 import * as L from './guardado-local.js';
 import { validarSolicitud, validarOferta, vigente, MAX_OFERTAS, MAX_OPORTUNIDADES } from './solicitudes.js';
+import { PAGINA } from './limites.js';
 
 const DB = 'feria-pekeron-local';
 const SESION = 'feria.sesion';
@@ -158,6 +159,12 @@ export async function listar(f = {}) {
   if (f.q) l = l.filter((p) => coincide(p, f.q));
   const o = f.orden || 'recientes';
   l.sort(o === 'precio-asc' ? (a, b) => a.precio - b.precio : o === 'precio-desc' ? (a, b) => b.precio - a.precio : (a, b) => b.creado - a.creado);
+  if (f.paginar) {   // fase 4.4: mismas páginas que con Firebase
+    const n = f.pagina || 0, pag = l.slice(n * PAGINA, (n + 1) * PAGINA);
+    Object.defineProperty(pag, 'mas', { value: (n + 1) * PAGINA < l.length, enumerable: false });
+    Object.defineProperty(pag, 'cursor', { value: n + 1, enumerable: false });
+    return pag;
+  }
   return f.limite ? l.slice(0, f.limite) : l;
 }
 
@@ -277,7 +284,18 @@ export async function guardarOfertaGestion(comprador, version, o) {
   return s;
 }
 export async function solicitudDe(comprador) { cuentaRequerida(); const s = await get('solicitudes', comprador); return vigente(s) ? s : null; }
-export async function misOfertasRecibidas(version) {
+export async function misOfertasRecibidas(version, despues = '') {
   const comprador = cuentaRequerida();
-  return (await todos('ofertas')).filter(o => o.comprador === comprador && o.version === version).sort((a,b) => a.precio-b.precio).slice(0, MAX_OFERTAS);
+  const todas = (await todos('ofertas')).filter(o => o.comprador === comprador && o.version === version).sort((a,b) => (a.id < b.id ? -1 : 1));
+  const desde = despues ? todas.findIndex((o) => o.id === despues) + 1 : 0;
+  const pag = todas.slice(desde, desde + MAX_OFERTAS);
+  const l = [...pag].sort((a,b) => a.precio-b.precio);
+  Object.defineProperty(l, 'mas', { value: desde + MAX_OFERTAS < todas.length, enumerable: false });
+  Object.defineProperty(l, 'ultimo', { value: pag.length ? pag[pag.length - 1].id : '', enumerable: false });
+  return l;
 }
+
+// Fase 4.4: mismo contrato que firebase.js (en la prueba local las fotos van dentro de la publicación).
+export async function fotosDe(p) { return (p && p.fotos) || []; }
+export async function publicacionesPorId(ids) { const m = new Map(); for (const id of ids) { const p = await get('publicaciones', id); if (p) m.set(id, p); } return m; }
+export function olvidarConsultas() {}

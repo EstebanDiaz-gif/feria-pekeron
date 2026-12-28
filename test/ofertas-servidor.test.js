@@ -32,6 +32,7 @@ function puedeLeer(p, ruta, uid) {
   if (col === 'usuarios') return uid === id;
   if (col === 'vinculos') return uid === OFERTANTE || (d && d.uid === uid);
   if (col === 'solicitudes' && !sub) return uid === id || (d && d.estado === 'abierta' && db.has(F + '|usuarios/' + uid));
+  if (col === 'solicitudes' && sub === 'ofertas') return uid === id;          // el comprador ve sus ofertas
   return false;
 }
 async function fetchFalso(url, o = {}) {
@@ -41,7 +42,19 @@ async function fetchFalso(url, o = {}) {
   if (url.includes('signInWithPassword')) return body.password === 'clave' ? r({ idToken: tk(F, OFERTANTE), expiresIn: '3600' }) : r({ error: {} }, 400);
   const m = url.match(/projects\/([^/]+)\/databases\/\(default\)\/documents\/?(.*)$/);
   const p = m[1], resto = decodeURIComponent(m[2].split('?')[0]), uid = quien(o.headers);
-  if (p === G) { lecturasG.n++; if (fallarGestion) return r({ error: { status: 'UNAVAILABLE' } }, 503); }
+  if (p === G) { lecturasG.sub = (lecturasG.sub || 0) + 1; if (fallarGestion) return r({ error: { status: 'UNAVAILABLE' } }, 503); }
+  if (resto === ':batchGet') {
+    const out = [];
+    for (const n of body.documents) {
+      const ruta = n.split('/documents/')[1];
+      if (p === G) lecturasG.n++;
+      if (!puedeLeer(p, ruta, uid)) return r({ error: { status: 'PERMISSION_DENIED' } }, 403);
+      const x = db.get(p + '|' + ruta);
+      out.push(x ? { found: { name: n, fields: campos(x) } } : { missing: n });
+    }
+    return r(out);
+  }
+  if (p === G) lecturasG.n++;
   if (resto === ':commit') {
     if (uid !== OFERTANTE) return r({ error: { status: 'PERMISSION_DENIED' } }, 403);
     for (const w of body.writes) {
@@ -121,6 +134,7 @@ test('oferta válida: precio del catálogo calculado en el servidor, una sola le
   assert.deepEqual(transform, [{ fieldPath: 'creado', setToServerValue: 'REQUEST_TIME' }]);
   for (const privado of ['pm', 'costo', 'q', 'stock', 'pa']) assert.ok(!(privado in d), privado);
   assert.equal(lecturasG.n, 4);   // feria + info + cabecera + 1 bloque
+  assert.equal(lecturasG.sub, 2); // fase 4.4: en 2 subsolicitudes (las tres primeras juntas)
 });
 
 test('manipular el producto o la tienda: otra clave, otra tienda o una tienda no vinculada', async () => {
@@ -254,4 +268,56 @@ test('estado para el comprador: disponible, producto que se dejó de publicar, v
 test('sin la cuenta de ofertas configurada, el servicio no está habilitado', () => {
   assert.equal(O.habilitado(V.configDesdeEnv({})), false);
   assert.equal(O.habilitado(cfg()), true);
+});
+
+// ---------- Fase 4.4: consumo y estados ----------
+const ofertaDirecta = (sid, k, talle = '40') => db.set(`${F}|solicitudes/comp/ofertas/g_${sid}`, { version: 'abcdefghijkl', producto: 'g-x-' + k, precio: 50000, mensaje: '', origen: 'gestion',
+  vendedor: 'vend', sid, k, slug: sid, tienda: sid, titulo: 'x', localidad: 'San Miguel de Tucumán', provincia: 'Tucumán', categoria: 'ropa', wa: '', talle, recargo: 0, creado: new Date(AHORA) });
+function muchasTiendas(n) {
+  for (let i = 0; i < n; i++) {
+    const sid = 'm' + i; tienda(sid, 'tienda-' + i, 'Tienda ' + i, 'vend', 'FG-' + sid);
+    catalogo(sid, [{ k: 'zapa', n: 'Zapatillas ' + i, pn: 50000, z: ['40'] }], 2); vinculo(sid, 'vend');
+  }
+}
+test('estado de 30 ofertas de 30 tiendas: subsolicitudes constantes (no una por oferta)', async () => {
+  muchasTiendas(30);
+  for (let i = 0; i < 30; i++) ofertaDirecta('m' + i, 'zapa');
+  O._reiniciarEstados(); O._reiniciar(); lecturasG.sub = 0;
+  const e = await O.estado(cfg(), { token: tk(F, 'comp'), ids: Array.from({ length: 30 }, (_, i) => 'g_m' + i) });
+  assert.equal(e.ofertas.length, 30);
+  assert.ok(e.ofertas.every((x) => x.estado === 'disponible'));
+  assert.ok(lecturasG.sub <= 3, 'subsolicitudes a Gestión: ' + lecturasG.sub);
+});
+test('más de 30 ofertas: cada pedido revisa hasta 30 (el comprador pide de a tandas)', async () => {
+  muchasTiendas(35);
+  for (let i = 0; i < 35; i++) ofertaDirecta('m' + i, 'zapa');
+  O._reiniciar();
+  const ids = Array.from({ length: 35 }, (_, i) => 'g_m' + i);
+  const a = await O.estado(cfg(), { token: tk(F, 'comp'), ids });
+  const b = await O.estado(cfg(), { token: tk(F, 'comp'), ids: ids.slice(30) });
+  assert.equal(a.ofertas.length, 30); assert.equal(b.ofertas.length, 5);
+});
+test('distingue "no disponible" (definitivo) de "sin verificar" (error temporal) y revisa el talle ofertado', async () => {
+  await enviar();
+  O._reiniciarEstados();
+  catalogo('s1', [{ k: 'adidas-negra', n: 'Zapatillas Adidas negras', pn: 70000, z: ['39', '41'] }]);   // se agotó el 40
+  let e = await O.estado(cfg(), { token: tk(F, 'comp'), ids: ['g_s1'] });
+  assert.deepEqual([e.ofertas[0].estado, e.ofertas[0].motivo], ['no-disponible', 'talle']);
+  O._reiniciarEstados(); fallarGestion = true;
+  e = await O.estado(cfg(), { token: tk(F, 'comp'), ids: ['g_s1'] });
+  assert.deepEqual([e.ofertas[0].estado, e.ofertas[0].disponible], ['sin-verificar', false]);
+  // un error temporal no queda guardado: cuando vuelve la conexión se ve el estado real
+  fallarGestion = false; catalogo('s1', [{ k: 'adidas-negra', n: 'Zapatillas Adidas negras', pn: 70000, z: ['40'] }]);
+  e = await O.estado(cfg(), { token: tk(F, 'comp'), ids: ['g_s1'] });
+  assert.equal(e.ofertas[0].estado, 'disponible');
+});
+test('ids inválidos u ofertas de otra solicitud no se revisan', async () => {
+  await enviar();
+  const e = await O.estado(cfg(), { token: tk(F, 'comp'), ids: ['../x', 'g_s1/../../y', 'v1', 'g_s1'] });
+  assert.deepEqual(e.ofertas.map((x) => x.id), ['g_s1']);
+});
+test('freno por IP antes de verificar el token (no gasta lecturas)', async () => {
+  let n = 0;
+  for (let i = 0; i < 70; i++) { try { await O.enviar(cfg(), { token: 'basura', ip: '1.2.3.4' }); } catch (e) { if (e.codigo === 'intentos') n++; } }
+  assert.equal(n, 10);
 });

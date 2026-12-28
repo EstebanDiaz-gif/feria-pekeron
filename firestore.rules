@@ -52,7 +52,8 @@ service cloud.firestore {
         && request.resource.data.precio is number && request.resource.data.precio > 0
         && request.resource.data.disponibilidad in ['disponible', 'pausada', 'vendida']
         && request.resource.data.estado in ['nuevo', 'usado']
-        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6;
+        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6
+        && extrasPubOk(request.resource.data);
       allow update: if logueado() && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.destacada == resource.data.destacada
@@ -60,7 +61,26 @@ service cloud.firestore {
         && request.resource.data.precio is number && request.resource.data.precio > 0
         && request.resource.data.disponibilidad in ['disponible', 'pausada', 'vendida']
         && request.resource.data.estado in ['nuevo', 'usado']
-        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6;
+        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6
+        && extrasPubOk(request.resource.data);
+      allow delete: if logueado() && resource.data.uid == request.auth.uid;
+    }
+    // Fase 4.4: cantidad de fotos (las completas van en fotosPub/{id}) y prefijos para la búsqueda en el servidor.
+    function extrasPubOk(d) {
+      return (!('nfotos' in d) || (d.nfotos is int && d.nfotos >= 0 && d.nfotos <= 6))
+        && (!('pre' in d) || (d.pre is list && d.pre.size() <= 400));
+    }
+
+    // Fase 4.4: fotos completas de una publicación, aparte (la publicación lleva solo una miniatura y `nfotos`).
+    // Se ven igual que la publicación (si no está pausada, o el dueño) y solo las escribe el dueño, junto con ella.
+    function pubDe(id) { return get(/databases/$(database)/documents/publicaciones/$(id)).data; }
+    match /fotosPub/{id} {
+      allow get: if pubDe(id).disponibilidad != 'pausada' || esDueno(pubDe(id).uid);
+      allow list: if false;
+      allow create, update: if logueado() && request.resource.data.keys().hasOnly(['uid', 'fotos'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6
+        && getAfter(/databases/$(database)/documents/publicaciones/$(id)).data.uid == request.auth.uid;
       allow delete: if logueado() && resource.data.uid == request.auth.uid;
     }
 

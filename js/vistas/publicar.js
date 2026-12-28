@@ -18,6 +18,7 @@ export async function vista(root, r, ctx) {
   let p = null;
   if (r.nombre === 'editar') {
     p = await ctx.d.publicacion(r.param);
+    if (p && ctx.d.fotosDe) p = { ...p, fotos: await ctx.d.fotosDe(p) };   // fase 4.4: fotos completas para editar
     if (!p || p.uid !== u.uid) { root.innerHTML = '<div class="vacio"><strong>No podés editar esta publicación</strong><a class="btn btn-pri" href="#panel">Ir al panel</a></div>'; return; }
   }
   const v = p || { estado: 'nuevo', disponibilidad: 'disponible', provincia: u.provincia, localidad: u.localidad, barrio: u.barrio, variantes: {} };

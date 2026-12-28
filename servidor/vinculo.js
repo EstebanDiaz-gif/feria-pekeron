@@ -30,10 +30,8 @@ export const DIAS_RENOVAR = 3;                      // se renueva cuando faltan 
 export const LIMITES = { adminHora: 10, ipHora: 30, pedidosHora: 5 };
 const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 símbolos: sin I, O, 0 ni 1 (no se confunden)
 
-export const PROYECTOS = {
-  feria: { proyecto: 'feria-pekeron', key: 'AIzaSyCGKIzhyfgvUBz5NIiHpoU2v5yngwjPI_U' },
-  gestion: { proyecto: 'controlcompraventa', key: 'AIzaSyDvPJSTst4xGQtzIegLkpftpi7sN6r78b4' },
-};
+import { REALES } from './entorno.js';
+export const PROYECTOS = REALES;
 
 export class ErrorVinculo extends Error {
   constructor(estado, codigo, mensaje) { super(mensaje); this.estado = estado; this.codigo = codigo; }
@@ -42,10 +40,11 @@ const falla = (estado, codigo, mensaje) => { throw new ErrorVinculo(estado, codi
 
 // ---------- Configuración ----------
 export function configDesdeEnv(env = {}, extra = {}) {
+  let cfg;
   const fsBase = env.FS_BASE || 'https://firestore.googleapis.com/v1';
   const idtBase = env.IDT_BASE || 'https://identitytoolkit.googleapis.com/v1';
   const local = (u) => /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u);
-  return Object.assign({
+  cfg = Object.assign({
     fsBase, idtBase,
     jwks: 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
     verifEmail: env.VERIF_EMAIL || '', verifPass: env.VERIF_PASS || '', pimienta: env.VINCULO_PIMIENTA || '',
@@ -53,9 +52,13 @@ export function configDesdeEnv(env = {}, extra = {}) {
     ofertEmail: env.OFERTAS_EMAIL || '', ofertPass: env.OFERTAS_PASS || '',
     // Solo con los emuladores locales (tokens sin firma). Nunca se activa si alguna URL apunta a Google.
     emulador: env.EMULADOR === '1' && local(fsBase) && local(idtBase),
-    F: PROYECTOS.feria.proyecto, G: PROYECTOS.gestion.proyecto,
+    F: PROYECTOS.feria.proyecto, G: PROYECTOS.gestion.proyecto, claves: { feria: PROYECTOS.feria.key, gestion: PROYECTOS.gestion.key },
     fetch: (...a) => fetch(...a), ahora: () => Date.now(),
   }, extra, env.EMULADOR === '1' && local(fsBase) && local(idtBase) && env.PROYECTO_FERIA ? { F: env.PROYECTO_FERIA, G: env.PROYECTO_GESTION } : {});
+  // Fase 4.4: entorno de pruebas (ver servidor/entorno.js): proyectos y claves de PRUEBA, nunca los reales.
+  const e = extra.entorno;
+  if (e && e.tipo === 'pruebas') Object.assign(cfg, { F: e.feria.proyecto, G: e.gestion.proyecto, claves: { feria: e.feria.key, gestion: e.gestion.key } });
+  return cfg;
 }
 export const habilitado = (cfg) => !!(cfg.verifEmail && cfg.verifPass && (cfg.pimienta || cfg.emulador));
 
@@ -94,7 +97,7 @@ export function _reiniciarCaches() { JWKS = null; CUENTAS.clear(); }
 
 // Devuelve { uid, email, nombre } o lanza ErrorVinculo(401). cual = 'feria' | 'gestion'.
 export async function verificarToken(cfg, token, cual) {
-  const P = { proyecto: cual === 'feria' ? cfg.F : cfg.G, key: PROYECTOS[cual].key }; const sinSesion = () => falla(401, 'sesion', 'Tu sesión venció. Volvé a ingresar.');
+  const P = { proyecto: cual === 'feria' ? cfg.F : cfg.G, key: cfg.claves[cual] }; const sinSesion = () => falla(401, 'sesion', 'Tu sesión venció. Volvé a ingresar.');
   const partes = String(token || '').split('.'); if (partes.length !== 3) sinSesion();
   let hd, pl; try { hd = json(b64u(partes[0])); pl = json(b64u(partes[1])); } catch { sinSesion(); }
   const now = Math.floor(cfg.ahora() / 1000);
@@ -175,6 +178,22 @@ const borrar = (cfg, p, ruta) => ({ delete: nombre(cfg, p, ruta) });
 // Escritura con la hora del servidor en un campo (las reglas lo comparan con request.time).
 export const escribirConHora = (cfg, p, ruta, datos, campoHora) => ({ update: { name: nombre(cfg, p, ruta), fields: aCampos(datos) },
   updateTransforms: [{ fieldPath: campoHora, setToServerValue: 'REQUEST_TIME' }] });
+// Fase 4.4: varias lecturas en UNA subsolicitud (documents:batchGet). Firestore cobra igual una lectura por
+// documento, pero Cloudflare cuenta una sola subsolicitud por cada tanda de hasta `tanda` documentos.
+// Devuelve un Map ruta -> datos (null si no existe). Un error de permisos o de red hace fallar la tanda entera.
+export async function leerVarios(cfg, p, rutas, token, tanda = 100) {
+  const out = new Map(), unicas = [...new Set(rutas)];
+  for (let i = 0; i < unicas.length; i += tanda) {
+    const parte = unicas.slice(i, i + tanda);
+    const d = await fs(cfg, 'POST', `${raiz(cfg, p)}:batchGet`, token, { documents: parte.map((r) => nombre(cfg, p, r)) });
+    for (const x of d || []) {
+      if (x.found) out.set(x.found.name.split('/documents/')[1], x.found.fields ? deCampos(x.found.fields) : {});
+      else if (x.missing) out.set(x.missing.split('/documents/')[1], null);
+    }
+  }
+  for (const r of unicas) if (!out.has(r)) out.set(r, null);
+  return out;
+}
 // Consulta en una subcolección (padre = ruta del documento padre).
 export async function consultaEn(cfg, p, padre, coleccion, campo, valor, token, limite = 30) {
   const d = await fs(cfg, 'POST', `${raiz(cfg, p)}/${padre}:runQuery`, token, { structuredQuery: {
@@ -188,7 +207,7 @@ const CUENTAS = new Map();
 export async function tokenCuenta(cfg, email, pass, cual, mensaje) {
   const c = CUENTAS.get(cual);
   if (c && c.exp > cfg.ahora() + 300000 && c.email === email) return c.token;
-  const r = await cfg.fetch(`${cfg.idtBase}/accounts:signInWithPassword?key=${PROYECTOS.feria.key}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+  const r = await cfg.fetch(`${cfg.idtBase}/accounts:signInWithPassword?key=${cfg.claves.feria}`, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password: pass, returnSecureToken: true }) });
   if (!r.ok) falla(503, cual, mensaje);
   const d = await r.json();
@@ -315,6 +334,22 @@ export function decidir(v, g, ahora) {
   if (v.vence - ahora < DIAS_RENOVAR * 864e5) return { accion: 'renovar', vence: ahora + DIAS_VINCULO * 864e5 };
   return { accion: 'nada' };
 }
+function nuevoEstado(v, d, ahora) {
+  const n = d.accion === 'renovar' ? { ...v, vence: d.vence, cambio: ahora } : { ...v, estado: d.estado, motivo: d.motivo, cambio: ahora };
+  return n;
+}
+async function guardarVarios(cfg, vt, lista) {
+  for (let i = 0; i < lista.length; i += 400) {
+    await commit(cfg, cfg.F, vt, lista.slice(i, i + 400).map((w) => { const { id, ...n } = w; return escribir(cfg, cfg.F, 'vinculos/' + id, n, { exists: true }); }));
+  }
+}
+// feria/{sid} + public/info de varias tiendas, en una tanda.
+export async function estadosGestion(cfg, sids) {
+  const u = [...new Set(sids)];
+  const m = await leerVarios(cfg, cfg.G, u.flatMap((sid) => ['feria/' + sid, `stores/${sid}/public/info`]));
+  return new Map(u.map((sid) => { const info = m.get(`stores/${sid}/public/info`);
+    return [sid, { feria: m.get('feria/' + sid), activa: !!(info && info.enabled && !info.susp), nombre: (info && info.name) || '' }]; }));
+}
 async function aplicar(cfg, vt, id, v, d, ahora) {
   if (d.accion === 'nada') return v;
   const n = d.accion === 'renovar' ? { ...v, vence: d.vence, cambio: ahora } : { ...v, estado: d.estado, motivo: d.motivo, cambio: ahora };
@@ -328,13 +363,17 @@ async function aplicar(cfg, vt, id, v, d, ahora) {
 export async function estado(cfg, { token }) {
   const u = await verificarToken(cfg, token, 'feria');
   const lista = await consulta(cfg, cfg.F, 'vinculos', 'uid', u.uid, token, 20);
-  const vt = lista.some((v) => v.estado === 'verificado') ? await tokenVerificador(cfg) : null;
-  const ahora = cfg.ahora(), out = [];
+  // Fase 4.4: Gestión se lee en una sola tanda (feria + info de todas las tiendas) y los cambios van en un solo
+  // commit: el costo en subsolicitudes ya no crece con la cantidad de tiendas conectadas.
+  const verif = lista.filter((v) => v.estado === 'verificado');
+  const g = verif.length ? await estadosGestion(cfg, verif.map((v) => v.sid)) : new Map();
+  const ahora = cfg.ahora(), out = [], cambios = [];
   for (const v of lista) {
     let w = v;
-    if (v.estado === 'verificado') w = await aplicar(cfg, vt, v.id, v, decidir(v, await estadoGestion(cfg, v.sid), ahora), ahora);
+    if (v.estado === 'verificado') { const d = decidir(v, g.get(v.sid), ahora); if (d.accion !== 'nada') { w = nuevoEstado(v, d, ahora); cambios.push(w); } }
     out.push(publico(w));
   }
+  if (cambios.length) await guardarVarios(cfg, await tokenVerificador(cfg), cambios);
   return { vinculos: out };
 }
 
@@ -364,12 +403,13 @@ export async function revisarTodos(cfg, { feriaPorSid, activas }) {
   if (!habilitado(cfg)) return { revisados: 0 };
   const vt = await tokenVerificador(cfg);
   const lista = await consulta(cfg, cfg.F, 'vinculos', 'estado', 'verificado', vt, 500);
-  const ahora = cfg.ahora(); let cambios = 0;
+  const ahora = cfg.ahora(), cambios = [];
   for (const v of lista) {
     const d = decidir(v, { feria: feriaPorSid[v.sid] || null, activa: activas.has(v.sid) }, ahora);
-    if (d.accion !== 'nada') { await aplicar(cfg, vt, v.id, v, d, ahora); cambios++; }
+    if (d.accion !== 'nada') cambios.push(nuevoEstado(v, d, ahora));
   }
-  return { revisados: lista.length, cambios };
+  if (cambios.length) await guardarVarios(cfg, vt, cambios);       // fase 4.4: un commit, no uno por vínculo
+  return { revisados: lista.length, cambios: cambios.length };
 }
 
 // Para la fase 4.3: comprobación EN VIVO (sin caché) antes de aceptar una oferta con un producto de Gestión.

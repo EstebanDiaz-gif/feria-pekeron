@@ -17,8 +17,9 @@ export async function vista(root, r, ctx) {
     root.innerHTML = vacio('Esta publicación no está disponible', 'Puede que la hayan pausado o borrado.', '<a class="btn btn-pri" href="#buscar">Ver otras publicaciones</a>');
     return;
   }
-  const t = p.tienda ? await ctx.d.tienda(p.tienda) : null;
-  const fotos = (p.fotos || []).map(srcSeguro).filter(Boolean);
+  // Fase 4.4: las fotos completas se bajan recién acá (los listados usan una miniatura), junto con la tienda.
+  const [t, completas] = await Promise.all([p.tienda ? ctx.d.tienda(p.tienda) : null, ctx.d.fotosDe ? ctx.d.fotosDe(p).catch(() => p.fotos || []) : p.fotos || []]);
+  const fotos = (completas || []).map(srcSeguro).filter(Boolean);
   const cat = categoria(p.categoria);
   const vendida = p.disponibilidad === 'vendida';
   const url = location.href.split('#')[0] + '#producto-' + p.id;

@@ -19,7 +19,7 @@ async function api(base, accion, cuerpo = {}) {
 function real(base) {
   return {
     enviar: (comprador, version, d) => api(base, 'enviar', { comprador, version, sid: d.sid, k: d.k, mensaje: d.mensaje || '' }),
-    estado: () => api(base, 'estado'),
+    estado: (ids) => api(base, 'estado', Array.isArray(ids) ? { ids: ids.slice(0, 30) } : {}),
   };
 }
 
@@ -47,13 +47,20 @@ function local(base, catalogo) {
       await base.guardarOfertaGestion(comprador, version, oferta);
       return { ok: true, oferta: { id: 'g_' + d.sid, precio: p.precio, recargo: 0, tienda: p.tiendaNombre, titulo: p.titulo, producto: p.id } };
     },
-    async estado() {
+    async estado(ids) {
       const s = await base.miSolicitud(); if (!s) return { ofertas: [] };
-      const ofertas = (await base.misOfertasRecibidas(s.version)).filter((o) => o.origen === 'gestion');
+      let ofertas = [], despues = '';
+      do { const l = await base.misOfertasRecibidas(s.version, despues); ofertas.push(...l); despues = l.mas ? l.ultimo : ''; } while (despues);
+      ofertas = ofertas.filter((o) => o.origen === 'gestion' && (!ids || ids.includes(o.id))).slice(0, 30);
+      // Simulación de error temporal para las pruebas: localStorage 'feria.demoGestion.caido' = '1'.
+      let caido = false; try { caido = localStorage.getItem('feria.demoGestion.caido') === '1'; } catch { /* nada */ }
       return { ofertas: await Promise.all(ofertas.map(async (o) => {
-        if (!vinculoOk(o.vendedor, o.sid)) return { id: o.id, disponible: false, motivo: 'vinculo' };
+        if (caido) return { id: o.id, estado: 'sin-verificar', disponible: false, motivo: 'verificacion' };
+        if (!vinculoOk(o.vendedor, o.sid)) return { id: o.id, estado: 'no-disponible', disponible: false, motivo: 'vinculo' };
         const p = await buscar(o.sid, o.k);
-        return p ? { id: o.id, disponible: true, motivo: '', producto: p.id } : { id: o.id, disponible: false, motivo: 'producto' };
+        if (!p) return { id: o.id, estado: 'no-disponible', disponible: false, motivo: 'producto' };
+        if (o.talle && !p.variantes.talles.some((z) => normalizar(z) === normalizar(o.talle))) return { id: o.id, estado: 'no-disponible', disponible: false, motivo: 'talle' };
+        return { id: o.id, estado: 'disponible', disponible: true, motivo: '', producto: p.id };
       })) };
     },
   };

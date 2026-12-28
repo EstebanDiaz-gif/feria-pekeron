@@ -64,6 +64,16 @@ async function falsoFetch(url, o = {}) {
   const p = m[1], resto = decodeURIComponent(m[2].split('?')[0]), quien = sub(h);
   if (resto === ':beginTransaction') { const id = 't' + Math.random(); tx.set(id, new Map()); return r({ transaction: id }); }
   if (resto === ':rollback') { tx.delete(body.transaction); return r({}); }
+  if (resto === ':batchGet') {
+    const out = [];
+    for (const n of body.documents) {
+      const ruta = n.split('/documents/')[1];
+      if (!permitido(p, ruta, quien, false)) return r({ error: { status: 'PERMISSION_DENIED' } }, 403);
+      const x = db.get(p + '|' + ruta);
+      out.push(x ? { found: { name: n, fields: campos(x.d) } } : { missing: n });
+    }
+    return r(out);
+  }
   if (resto === ':runQuery') {
     const q = body.structuredQuery, col = q.from[0].collectionId, f = q.where.fieldFilter, val = Object.values(f.value)[0];
     const out = [...db.entries()].filter(([k, x]) => k.startsWith(p + '|' + col + '/') && String(x.d[f.field.fieldPath]) === String(val))

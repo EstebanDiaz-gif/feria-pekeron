@@ -5,8 +5,12 @@ export function esc(v) {
 }
 
 // Solo dejamos pasar imágenes guardadas por la propia app (data:image/...).
+// Imágenes permitidas: fotos guardadas como data URL y, desde la fase 4.4, las fotos de Gestión servidas por el
+// propio sitio (/api/gfoto) y las fotos completas de una publicación (siempre data URL). Nada de otros dominios.
 export function srcSeguro(v) {
-  return typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '';
+  if (typeof v !== 'string') return '';
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return v;
+  return /^\/api\/gfoto\?[A-Za-z0-9=&%._~-]{1,600}$/.test(v) ? v : '';
 }
 
 export function normalizar(t) {
@@ -18,6 +22,19 @@ export function palabras(...textos) {
   const set = new Set();
   for (const t of textos) for (const w of normalizar(t).split(' ')) if (w.length >= 2) set.add(w);
   return [...set].slice(0, 60);
+}
+
+// Fase 4.4: prefijos de cada palabra (3 a 10 letras) para buscar en el servidor con array-contains sin perder la
+// búsqueda por comienzo de palabra ("zapat" encuentra "zapatillas"). Se guardan con la publicación.
+export function prefijos(ps) {
+  const set = new Set();
+  for (const w of ps || []) if (w.length >= 3) for (let n = 3; n <= Math.min(w.length, 10); n++) set.add(w.slice(0, n));
+  return [...set].slice(0, 400);
+}
+// La palabra de la búsqueda que más filtra (la más larga), recortada como los prefijos guardados.
+export function terminoServidor(consulta) {
+  const q = palabras(consulta).filter((w) => w.length >= 3).sort((a, b) => b.length - a.length);
+  return q.length ? q[0].slice(0, 10) : '';
 }
 
 export function coincide(pub, consulta) {

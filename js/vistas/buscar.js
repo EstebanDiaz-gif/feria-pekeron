@@ -152,7 +152,8 @@ export async function vista(root, r, ctx) {
     pintarActivos();
     if (repintarLado) pintarLado();
     const box = root.querySelector('[data-res]');
-    const filtro = { q: est.q, categoria: est.categoria, sub: est.sub, estado: est.estado, orden: est.orden };
+    // Fase 4.4: de a páginas (48) con "Ver más": no se leen 300 publicaciones por cada búsqueda.
+    const filtro = { q: est.q, categoria: est.categoria, sub: est.sub, estado: est.estado, orden: est.orden, paginar: true };
     if (est.zona) { if (ctx.zona.localidad) filtro.localidad = ctx.zona.localidad; else filtro.provincia = ctx.zona.provincia; }
     let l;
     try { l = await ctx.d.listar(filtro); }
@@ -163,20 +164,40 @@ export async function vista(root, r, ctx) {
     }
     if (n !== turno || !box.isConnected) return;
     // Filtros que se aplican sobre lo que ya trajo la consulta (sin lecturas extra).
-    if (est.min) l = l.filter((p) => Number(p.precio) >= Number(est.min));
-    if (est.max) l = l.filter((p) => Number(p.precio) <= Number(est.max));
-    if (est.talle) l = l.filter((p) => ((p.variantes && p.variantes.talles) || []).some((t) => normalizar(t) === normalizar(est.talle)));
+    let pagina = 0, cursor = l.cursor, mas = l.mas;
+    const local = (x) => {
+      if (est.min) x = x.filter((p) => Number(p.precio) >= Number(est.min));
+      if (est.max) x = x.filter((p) => Number(p.precio) <= Number(est.max));
+      if (est.talle) x = x.filter((p) => ((p.variantes && p.variantes.talles) || []).some((t) => normalizar(t) === normalizar(est.talle)));
+      return x;
+    };
+    l = local(l);
     const titulo = est.q ? `“${esc(est.q)}”` : est.sub ? esc(est.sub) : cat ? esc(cat.nombre) : 'Todo';
     const rec = !est.q && !cat ? recientes() : [];
     const cabecera = `
       ${!est.q && !cat ? `<div class="pad" style="padding-top:14px"><div class="explorar-links"><a href="#categorias">${ico('grilla')} Todas las categorías</a><a href="#tiendas">${ico('tienda')} Tiendas</a></div>
         ${rec.length ? `<div class="recientes" style="margin-top:12px"><span class="txt-sec">Buscaste hace poco</span>${rec.map((q) => `<button class="chip chip-sub" data-rec="${esc(q)}">${ico('historial')}${esc(q)}</button>`).join('')}</div>` : ''}</div>` : ''}`;
     box.innerHTML = cabecera + (l.length
-      ? `<div class="res-cab"><span><strong>${titulo}</strong> · ${l.length} ${l.length === 1 ? 'resultado' : 'resultados'}</span>
-          <label><span class="sr">Ordenar por</span><select data-orden>${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>${grilla(l)}`
+      ? `<div class="res-cab"><span><strong>${titulo}</strong> · <span data-cuantos>${l.length}${mas ? '+' : ''} ${l.length === 1 ? 'resultado' : 'resultados'}</span></span>
+          <label><span class="sr">Ordenar por</span><select data-orden>${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${est.orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div><div data-grillas>${grilla(l)}</div>
+          ${mas ? '<div class="centro" style="padding:16px"><button class="btn btn-sec" data-mas>Ver más resultados</button></div>' : ''}`
       : vacio(est.q || est.categoria || activos().length ? 'No encontramos lo que buscás' : 'Todavía no hay publicaciones',
         est.q || est.categoria || activos().length ? 'Probá con otras palabras, sacá algún filtro o pedilo: los comercios de tu zona te pueden ofrecer.' : 'Pedí lo que necesitás o publicá algo para vender.',
         `<div class="fila-btns"><a class="btn btn-pri" href="#solicitar">Pedir algo</a>${activos().length ? '<button class="btn btn-sec" data-quitar-todo>Quitar filtros</button>' : '<a class="btn btn-sec" href="#publicar">Vender</a>'}</div>`, 'buscar'));
+    const bMas = box.querySelector('[data-mas]');
+    if (bMas) bMas.onclick = async () => {
+      bMas.disabled = true;
+      try {
+        const sig = await ctx.d.listar({ ...filtro, pagina: ++pagina, cursor });
+        if (n !== turno) return;
+        cursor = sig.cursor; mas = sig.mas;
+        const ya = new Set(l.map((p) => p.id)), nuevos = local(sig).filter((p) => !ya.has(p.id));
+        l.push(...nuevos);
+        if (nuevos.length) box.querySelector('[data-grillas]').insertAdjacentHTML('beforeend', grilla(nuevos));
+        box.querySelector('[data-cuantos]').textContent = `${l.length}${mas ? '+' : ''} resultados`;
+        if (!mas) bMas.parentElement.remove(); else bMas.disabled = false;
+      } catch { bMas.disabled = false; }
+    };
     box.querySelector('[data-orden]')?.addEventListener('change', (e) => { est.orden = e.target.value; resultados(); });
     box.querySelector('[data-quitar-todo]')?.addEventListener('click', () => { Object.assign(est, { estado: '', min: '', max: '', talle: '', zona: false }); resultados(); });
     box.querySelectorAll('[data-rec]').forEach((b) => b.onclick = () => { est.q = b.dataset.rec; input.value = est.q; limpiarQ.hidden = false; resultados(); });

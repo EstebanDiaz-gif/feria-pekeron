@@ -4,9 +4,10 @@
 //
 // Proyecto: feria-pekeron (Firestore en southamerica-east1). SDK 10.12.2, el mismo que usa Pekerón Gestión.
 // Índices compuestos creados en la consola: publicaciones (disponibilidad, [tienda|localidad|categoria|provincia], creado desc).
-import { palabras, idNuevo, slug as aSlug } from '../lib/util.js';
+import { palabras, prefijos, terminoServidor, idNuevo, slug as aSlug } from '../lib/util.js';
+import { miniatura } from '../lib/fotos.js';
 import { filtrar, ordenar } from './filtro.js';
-import { limiteCatalogo } from './limites.js';
+import { limiteCatalogo, PAGINA } from './limites.js';
 import { validarSolicitud, validarOferta, vigente, fecha, MAX_OFERTAS, MAX_OPORTUNIDADES } from './solicitudes.js';
 
 const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -28,6 +29,7 @@ export async function iniciar(config) {
   await new Promise((listo) => {
     let primera = true;
     a.onAuthStateChanged(auth0, async (u) => {
+      MEMO.clear();   // fase 4.4: lo guardado de una cuenta no pasa a otra
       actual = u ? await perfilDe(u.uid) : null;
       if (primera) { primera = false; listo(); } else avisar();
     });
@@ -97,6 +99,21 @@ export const auth = {
   token: async () => (auth0 && auth0.currentUser ? auth0.currentUser.getIdToken() : ''),
 };
 
+// ---------- Fase 4.4: memoria de consultas públicas ----------
+// Lo público (publicaciones, tiendas, fundadores) se reutiliza unos minutos en vez de volver a leerse en cada
+// pantalla; dos pedidos iguales al mismo tiempo comparten una sola consulta. Lo privado de la cuenta (favoritos,
+// solicitudes, ofertas) no pasa por acá. Una escritura propia olvida lo guardado.
+const MEMO = new Map(), TTL_PUBLICO = 3 * 60000;
+function memo(clave, ttl, fn) {
+  const x = MEMO.get(clave), ahora = Date.now();
+  if (x && ahora - x.t < ttl) return x.p;
+  const p = fn(); MEMO.set(clave, { t: ahora, p });
+  p.catch(() => MEMO.delete(clave));
+  if (MEMO.size > 300) MEMO.delete(MEMO.keys().next().value);
+  return p;
+}
+export function olvidarConsultas() { MEMO.clear(); }
+
 export const guardarPerfil = seguro(async (cambios) => {
   if (!actual) throw new Error('Tenés que ingresar primero.');
   const { uid, incompleto, ...resto } = { ...actual, ...cambios };
@@ -128,8 +145,11 @@ export const tiendaDeUsuario = seguro(async (uid) => {
 });
 export const listarTiendas = seguro(async ({ localidad, limite } = {}) => {
   const max = !localidad && Number.isInteger(limite) && limite > 0 ? Math.min(limite, 200) : 200;
-  const s = await F.getDocs(F.query(F.collection(db, 'tiendas'), F.orderBy('actualizado', 'desc'), F.limit(max)));
-  const l = s.docs.map((d) => ({ slug: d.id, ...d.data() }));
+  // La lista más grande ya pedida sirve también para las más chicas (no se vuelve a leer).
+  const grande = MEMO.get('tiendas|200');
+  const s = await (grande && Date.now() - grande.t < TTL_PUBLICO ? grande.p
+    : memo('tiendas|' + max, TTL_PUBLICO, () => F.getDocs(F.query(F.collection(db, 'tiendas'), F.orderBy('actualizado', 'desc'), F.limit(max)))));
+  const l = s.docs.slice(0, max).map((d) => ({ slug: d.id, ...d.data() }));
   return localidad ? l.filter((t) => t.localidad === localidad) : l;
 });
 export const guardarTienda = seguro(async (d) => {
@@ -150,18 +170,44 @@ export const guardarTienda = seguro(async (d) => {
 
 // ---------- Publicaciones ----------
 export const publicacion = seguro(async (id) => {
-  const d = await F.getDoc(F.doc(db, 'publicaciones', id));
+  const d = await memo('pub|' + id, TTL_PUBLICO, () => F.getDoc(F.doc(db, 'publicaciones', id)));
   return d.exists() ? { id, ...d.data() } : null;
 });
+// Varias publicaciones por id (favoritos, ofertas), en paralelo y con la misma memoria que publicacion(): una
+// consulta "documentId in" no sirve acá porque las reglas no la pueden autorizar (podría incluir pausadas ajenas).
+export const publicacionesPorId = seguro(async (ids) => {
+  const u = [...new Set(ids.filter((x) => x && !String(x).startsWith('g-')))], out = new Map();
+  const r = await Promise.all(u.map((id) => publicacion(id).catch(() => null)));
+  r.forEach((p, i) => { if (p) out.set(u[i], p); });
+  return out;
+});
+// Fase 4.4: las fotos completas van en fotosPub/{id}; la publicación lleva solo una miniatura (nfotos = cuántas
+// hay). Las publicaciones viejas (sin nfotos) siguen con sus fotos adentro.
+export const fotosDe = seguro(async (p) => {
+  if (!p || !p.nfotos) return (p && p.fotos) || [];
+  const d = await memo('fotos|' + p.id + '|' + (p.actualizado || 0), 10 * 60000, () => F.getDoc(F.doc(db, 'fotosPub', p.id)));
+  return d.exists() ? d.data().fotos || [] : p.fotos || [];
+});
 
-// Consulta en el servidor: disponibles + UN filtro (tienda, localidad, categoría o provincia), las 300 más
-// recientes. Cada combinación tiene su índice compuesto creado en la consola (disponibilidad, campo, creado desc).
-// El resto de los filtros, la búsqueda por texto y el orden por precio se aplican en el celular.
-// Cuando haya miles de publicaciones, la búsqueda de texto pasa a un buscador dedicado (Algolia/Typesense).
+// Consulta en el servidor: disponibles + UN filtro (tienda, localidad, categoría o provincia), ordenadas por fecha.
+// Cada combinación tiene su índice compuesto (disponibilidad, campo, creado desc). El resto de los filtros y el orden
+// por precio se aplican en el celular.
+// Fase 4.4:
+//   - Páginas de PAGINA (48) con "Ver más" (f.pagina / cursor): antes se leían 300 documentos por búsqueda.
+//   - Búsqueda de texto en el servidor por prefijos de palabra (campo `pre`, índice disponibilidad + pre + creado):
+//     lee solo lo que coincide. Si el índice todavía no existe, se usa el método anterior (300 más recientes).
+//   - Memoria de 3 minutos por consulta y una sola consulta para pedidos iguales simultáneos.
+let sinIndiceTexto = false;
+async function consultaPub(w, lim, cursor) {
+  const c = [F.collection(db, 'publicaciones'), ...w, F.orderBy('creado', 'desc')];
+  if (cursor) c.push(F.startAfter(cursor));
+  c.push(F.limit(lim));
+  return F.getDocs(F.query(...c));
+}
 export const listar = seguro(async (f = {}) => {
   if (f.uid) {
     // Mis publicaciones: todas (incluye pausadas y vendidas). Solo filtra por dueño: no necesita índice.
-    const s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('uid', '==', f.uid)));
+    const s = await memo('mias|' + f.uid, 30000, () => F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('uid', '==', f.uid))));
     let l = s.docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!f.incluirOcultas) l = l.filter((p) => p.disponibilidad === 'disponible');
     l = ordenar(filtrar(l, { ...f, uid: undefined }), f.orden);
@@ -169,21 +215,38 @@ export const listar = seguro(async (f = {}) => {
   }
   const w = [F.where('disponibilidad', '==', 'disponible')];
   const campo = ['tienda', 'localidad', 'categoria', 'provincia'].find((k) => f[k]);
-  if (campo) w.push(F.where(campo, '==', f[campo]));
-  // Destacados tienen índice propio; en instalaciones antiguas se conserva el comportamiento previo.
-  let s;
+  let s, lim, porTexto = false;
   if (f.soloDestacadas && !campo && !f.q && !f.sub && !f.estado && (!f.orden || f.orden === 'recientes')) {
     try {
-      s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w, F.where('destacada', '==', true),
-        F.orderBy('creado', 'desc'), F.limit(Math.min(f.limite || 30, 300))));
-    } catch (e) { if (e.code !== 'failed-precondition') throw e; console.warn('Falta índice para destacados; ver ROADMAP.md'); }
+      s = await memo('dest|' + (f.limite || 30), TTL_PUBLICO, () => F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w, F.where('destacada', '==', true),
+        F.orderBy('creado', 'desc'), F.limit(Math.min(f.limite || 30, 300)))));
+    } catch (e) { if (!/precondition|índice|index/i.test(e.message)) throw e; console.warn('Falta índice para destacados; ver ROADMAP.md'); }
+  }
+  const termino = f.q ? terminoServidor(f.q) : '';
+  if (!s && termino && !sinIndiceTexto) {
+    lim = PAGINA;
+    try {
+      s = await memo(`q|${termino}|${f.pagina || 0}|${f.cursor || ''}`, TTL_PUBLICO, () => consultaPub([...w, F.where('pre', 'array-contains', termino)], lim, f.cursor));
+      porTexto = true;
+    } catch (e) { if (!/precondition|índice|index/i.test(e.message)) throw e; sinIndiceTexto = true; console.warn('Falta el índice de búsqueda (pre); ver docs/FASE-4-4'); }
   }
   if (!s) {
-    w.push(F.orderBy('creado', 'desc'), F.limit(limiteCatalogo(f, campo)));
-    s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), ...w));
+    if (campo) w.push(F.where(campo, '==', f[campo]));
+    // Sin filtros del celular y con límite chico, alcanza con ese límite; si no, una página (o 300 sin paginar
+    // para quien no pide páginas, como hasta la fase 4.3).
+    lim = f.paginar ? PAGINA : limiteCatalogo(f, campo);
+    const grande = !f.paginar && MEMO.get(`base|${campo}|${f[campo] || ''}|300|`);
+    s = await (grande && Date.now() - grande.t < TTL_PUBLICO ? grande.p
+      : memo(`base|${campo}|${f[campo] || ''}|${lim}|${f.cursor || ''}`, TTL_PUBLICO, () => consultaPub(w, lim, f.cursor)));
   }
-  const l = ordenar(filtrar(s.docs.map((d) => ({ id: d.id, ...d.data() })), f), f.orden);
-  return f.limite ? l.slice(0, f.limite) : l;
+  const docs = s.docs;
+  const ultimo = docs.length ? docs[docs.length - 1] : null;
+  let l = ordenar(filtrar(docs.map((d) => ({ id: d.id, ...d.data() })), f), f.orden);
+  if (f.limite) l = l.slice(0, f.limite);
+  // Para "Ver más": hay más si la página vino llena.
+  Object.defineProperty(l, 'mas', { value: !!(lim && docs.length >= lim && (f.paginar || porTexto)), enumerable: false });
+  Object.defineProperty(l, 'cursor', { value: ultimo ? (ultimo.data().creado ?? null) : null, enumerable: false });
+  return l;
 });
 
 export const guardarPublicacion = seguro(async (d) => {
@@ -191,23 +254,37 @@ export const guardarPublicacion = seguro(async (d) => {
   const id = d.id || idNuevo();
   const ref = F.doc(db, 'publicaciones', id);
   const t = await tiendaDeUsuario(actual.uid);
+  const pal = palabras(d.titulo, d.descripcion, d.subcategoria);
+  // Fase 4.4: la publicación guarda una miniatura; las fotos completas van en fotosPub/{id} (misma escritura).
+  const completas = (d.fotos || []).filter(Boolean);
+  const mini = completas.length ? await miniatura(completas[0]) : '';
   const datos = {
     ...d, uid: actual.uid,
     vendedorNombre: actual.nombre, whatsapp: actual.whatsapp,
     tienda: t ? t.slug : '', tiendaNombre: t ? t.nombre : '',
-    palabras: palabras(d.titulo, d.descripcion, d.subcategoria),
+    palabras: pal, pre: prefijos(pal),
+    fotos: mini ? [mini] : completas.slice(0, 1), nfotos: completas.length,
     actualizado: Date.now(),
   };
   delete datos.id;
-  if (d.id) await F.updateDoc(ref, datos);
-  else await F.setDoc(ref, { ...datos, destacada: false, creado: Date.now() });
+  const b = F.writeBatch(db);
+  if (d.id) b.update(ref, datos);
+  else b.set(ref, { ...datos, destacada: false, creado: Date.now() });
+  b.set(F.doc(db, 'fotosPub', id), { uid: actual.uid, fotos: completas });
+  await b.commit();
+  olvidarConsultas();
   return id;
 });
 
 export const cambiarDisponibilidad = seguro(async (id, disponibilidad) => {
   await F.updateDoc(F.doc(db, 'publicaciones', id), { disponibilidad, actualizado: Date.now() });
+  olvidarConsultas();
 });
-export const borrarPublicacion = seguro(async (id) => { await F.deleteDoc(F.doc(db, 'publicaciones', id)); });
+export const borrarPublicacion = seguro(async (id) => {
+  const b = F.writeBatch(db);
+  b.delete(F.doc(db, 'fotosPub', id)); b.delete(F.doc(db, 'publicaciones', id));
+  await b.commit(); olvidarConsultas();
+});
 
 // ---------- Consultas (toques en "Consultar por WhatsApp") ----------
 // Se guarda que alguien consultó (y su uid si está logueado), nunca su número ni el mensaje.
@@ -227,7 +304,13 @@ export async function registrarConsulta(p) {
 // que respondió "¿Ya lo vendiste?" (campo `revisado` de la publicación).
 export const consultasRecibidas = seguro(async () => {
   if (!actual) return {};
-  const s = await F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', actual.uid)));
+  // Fase 4.4: las 200 más recientes (índice vendedor + at), compartidas 1 minuto entre el panel y la campanita.
+  // Antes se leían TODAS las consultas de la historia del vendedor en cada refresco. Sin el índice, como antes.
+  const uid = actual.uid;
+  const s = await memo('consultas|' + uid, 60000, async () => {
+    try { return await F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', uid), F.orderBy('at', 'desc'), F.limit(200))); }
+    catch (e) { if (!/precondition|index/i.test((e && (e.code || e.message)) || '')) throw e; return F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', uid))); }
+  });
   const r = {};
   for (const d of s.docs) {
     const x = d.data(); const t = x.at && x.at.toMillis ? x.at.toMillis() : 0;
@@ -263,13 +346,26 @@ export const consultados = seguro(async () => {
 // fundadores/{uid} = { n, at } y contadores/fundadores = { n }. Se crean juntos en una transacción y las reglas
 // exigen que el número sea el siguiente del contador y no pase del cupo: nadie puede saltearse la fila ni
 // ponerse la insignia a mano.
+// Fase 4.4: la lista de fundadores (hasta 100 documentos) se guarda 6 horas en el dispositivo: antes se leía
+// entera cada vez que se abría la app. Es pública (solo uid y número).
+const FUND_LS = 'feria.fundadores.v1', FUND_TTL = 6 * 3600000;
+const leerLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const ponerLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* nada */ } };
 export const fundadores = seguro(async () => {
+  const g = leerLS(FUND_LS);
+  if (g && Date.now() - g.t < FUND_TTL && Array.isArray(g.l)) return new Map(g.l);
   const s = await F.getDocs(F.collection(db, 'fundadores'));
-  const m = new Map(); for (const d of s.docs) m.set(d.id, d.data().n); return m;
+  const m = new Map(); for (const d of s.docs) m.set(d.id, d.data().n);
+  ponerLS(FUND_LS, { t: Date.now(), l: [...m], c: g && g.c });
+  return m;
 });
 export const cupoFundadores = seguro(async () => {
+  const g = leerLS(FUND_LS);
+  if (g && Date.now() - g.t < FUND_TTL && typeof g.c === 'number') return g.c;
   const s = await F.getDoc(F.doc(db, 'contadores', 'fundadores'));
-  return s.exists() ? (s.data().n || 0) : 0;
+  const n = s.exists() ? (s.data().n || 0) : 0;
+  const x = leerLS(FUND_LS); if (x) ponerLS(FUND_LS, { ...x, c: n });
+  return n;
 });
 export const reclamarFundador = seguro(async (cupo, pub = '') => {
   if (!actual) return null;
@@ -282,6 +378,7 @@ export const reclamarFundador = seguro(async (cupo, pub = '') => {
     const n = usados + 1;
     tx.set(refU, { n, at: F.serverTimestamp(), pub });
     tx.set(refC, { n });
+    try { localStorage.removeItem(FUND_LS); } catch { /* nada */ }
     return n;
   });
 });
@@ -332,10 +429,18 @@ export const enviarOferta = seguro(async (comprador, version, d) => {
     tx.set(ofertaRef, { ...datos, creado: F.serverTimestamp() });
   });
 });
-export const misOfertasRecibidas = seguro(async (version) => {
+// Fase 4.4: de a MAX_OFERTAS (30), ordenadas por id; `despues` = id de la última recibida para pedir la siguiente
+// tanda ("Ver más ofertas"). Antes, con más de 30 ofertas, las demás no se veían nunca.
+export const misOfertasRecibidas = seguro(async (version, despues = '') => {
   const ref = solicitudRef(cuentaRequerida());
-  const q = F.query(F.collection(ref, 'ofertas'), F.where('version', '==', version), F.limit(MAX_OFERTAS));
-  const r = await F.getDocs(q);
+  const c = [F.collection(ref, 'ofertas'), F.where('version', '==', version), F.orderBy(F.documentId())];
+  if (despues) c.push(F.startAfter(despues));
+  const q = F.query(...c, F.limit(MAX_OFERTAS));
+  // Fase 4.4: la campanita y "Lo que necesito" comparten la misma lectura durante 1 minuto.
+  const r = await memo(`ofrec|${actual.uid}|${version}|${despues}`, 60000, () => F.getDocs(q));
   // ofertas/{uid} (vendedor independiente) u ofertas/g_{sid} (producto de Gestión, trae su propio campo vendedor).
-  return r.docs.map(x => ({ ...x.data(), id: x.id, vendedor: x.data().vendedor || x.id, creado: fecha(x.data()) })).sort((a,b) => a.precio-b.precio);
+  const l = r.docs.map(x => ({ ...x.data(), id: x.id, vendedor: x.data().vendedor || x.id, creado: fecha(x.data()) })).sort((a,b) => a.precio-b.precio);
+  Object.defineProperty(l, 'mas', { value: r.docs.length >= MAX_OFERTAS, enumerable: false });
+  Object.defineProperty(l, 'ultimo', { value: r.docs.length ? r.docs[r.docs.length - 1].id : '', enumerable: false });
+  return l;
 });

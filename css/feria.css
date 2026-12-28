@@ -990,3 +990,4 @@ body.app-instalada [data-instalar] { display: none !important; }
 .op-fijo { background: var(--fondo-2); border-radius: var(--r-s); padding: 10px 12px; gap: 2px; }
 .op-fijo-tit { font-size: 13px; font-weight: 650; color: var(--sec); }
 .op-fijo .precio { font-size: 20px; }
+.oferta-sinver { background: var(--aviso-fondo); border-color: transparent; }

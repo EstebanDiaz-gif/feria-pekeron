@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { campos } from './ayuda/firestore.js';
+import { campos, fetchFirestore } from './ayuda/firestore.js';
+import { hidratar } from '../js/datos/gestion.js';
 
 const S = (v) => ({ stringValue: v }), I = (v) => ({ integerValue: String(v) }), B = (v) => ({ booleanValue: v });
 const IMG = 'data:image/jpeg;base64,AAAA';
@@ -19,17 +20,12 @@ const cat = {
 };
 Object.assign(docs, cat);
 const pedidas = [];
-globalThis.fetch = async (url) => {
-  const ruta = decodeURIComponent(url.split('/documents/')[1].split('?')[0]);
-  pedidas.push(ruta);
-  if (docs[ruta]) return new Response(JSON.stringify({ fields: docs[ruta] }));
-  return new Response('{}', { status: 404 });
-};
+globalThis.fetch = fetchFirestore(docs, [], pedidas);
 
 test('la función arma tienda y publicaciones desde el catálogo público de Gestión', async () => {
   const { onRequestGet } = await import('../functions/api/gestion.js');
   const r = await onRequestGet({ request: new Request('https://feria.pekeronapp.com/api/gestion'), waitUntil() {} });
-  const d = await r.json();
+  const d = hidratar(await r.json());
   assert.deepEqual(d.errores, []);
   assert.equal(d.tiendas.length, 1);
   assert.equal(d.tiendas[0].nombre, 'Pekeron');
@@ -43,7 +39,9 @@ test('la función arma tienda y publicaciones desde el catálogo público de Ges
   assert.ok(!d.publicaciones.some((x) => x.titulo === 'Solo en mi catálogo' || x.titulo === 'Producto de ejemplo'));
   assert.deepEqual(p.variantes.talles, ['38', '40']);
   assert.equal(p.subcategoria, 'Zapatillas');
-  assert.deepEqual(p.fotos, [IMG]);
+  // Fase 4.4: la foto va como enlace a /api/gfoto (fuera del JSON), con el hash del bloque
+  assert.deepEqual(p.fotos, ['/api/gfoto?s=kvku2jzkrf&b=0&h=i1&k=zu1']);
+  assert.ok(!JSON.stringify(d).includes('base64'), 'sin fotos dentro del JSON');
   assert.equal(p.tienda, 'pekeron');
   assert.match(r.headers.get('cache-control'), /s-maxage=900/);
 });

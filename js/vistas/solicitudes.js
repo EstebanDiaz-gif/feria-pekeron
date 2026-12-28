@@ -33,6 +33,7 @@ function barra(titulo, defecto) {
 
 const MOTIVO = {
   producto: 'El comercio ya no lo tiene publicado (se vendió, se ocultó o se quitó).',
+  talle: 'Ya no hay publicado el talle que te ofrecieron.',
   vinculo: 'La tienda dejó de estar conectada a la cuenta que te ofertó.',
   tienda: 'La tienda apagó su catálogo.',
   verificacion: 'No pudimos confirmar si sigue disponible. Probá actualizar en un rato.',
@@ -40,6 +41,14 @@ const MOTIVO = {
 // Una oferta recibida. Las de Gestión guardan nombre, precio y tienda (historial) aunque el producto ya no esté.
 function tarjetaOferta(o) {
   const p = o.pub;
+  if (o.estado === 'sin-verificar') {
+    return `<article class="oferta oferta-sinver" data-oferta-id="${e(o.id || o.vendedor)}">
+      <span class="oferta-foto"><span class="sin-foto">${ico('caja')}</span></span>
+      <div class="oferta-txt"><span class="chip-estado aviso">${ico('reloj')} Sin confirmar</span><strong>${e(o.tienda || 'Comercio')}</strong>
+        <span class="precio">${fmtPrecio(o.precio)}</span>${o.titulo ? `<span>${e(o.titulo)}</span>` : ''}
+        <span class="txt-sec">${e(MOTIVO.verificacion)}</span><span class="txt-sec">${e(hace(o.creado))}</span></div>
+    </article>`;
+  }
   if (!o.ok) {
     const titulo = o.g ? o.titulo : '';
     const quien = o.g ? o.tienda : 'Producto no disponible';
@@ -73,34 +82,44 @@ export async function vista(root, r, ctx) {
   return comprador(root, ctx);
 }
 
+// Completa una tanda de ofertas: las independientes con sus publicaciones (consultas de a 30, no una por oferta) y
+// las de Gestión con su estado del servidor (disponible, no disponible o sin verificar).
+async function completarOfertas(ctx, ofertas) {
+  const ids = ofertas.filter((o) => o.origen !== 'gestion').map((o) => o.producto);
+  const idsG = ofertas.filter((o) => o.origen === 'gestion').map((o) => o.id);
+  const [pubs, estG] = await Promise.all([
+    ids.length ? (ctx.d.publicacionesPorId ? ctx.d.publicacionesPorId(ids) : Promise.resolve(new Map())).catch(() => new Map()) : new Map(),
+    idsG.length ? ctx.d.ofertasGestion.estado(idsG).then((r) => Object.fromEntries((r.ofertas || []).map((x) => [x.id, x]))).catch(() => ({})) : {},
+  ]);
+  const catalogo = Object.values(estG).some((x) => x.estado === 'disponible')
+    ? await ctx.d.publicacionesPorId(Object.values(estG).filter((x) => x.producto).map((x) => x.producto)).catch(() => new Map()) : new Map();
+  return ofertas.map((o) => {
+    if (o.origen === 'gestion') {
+      const st = estG[o.id];
+      const estado = st ? st.estado || (st.disponible ? 'disponible' : 'no-disponible') : 'sin-verificar';
+      return { ...o, g: true, estado, ok: estado === 'disponible', pub: estado === 'disponible' ? catalogo.get(st.producto || o.producto) || null : null, motivo: st ? st.motivo : 'verificacion' };
+    }
+    const pub = pubs.get(o.producto) || null;
+    const ok = !!(pub && pub.disponibilidad === 'disponible' && pub.uid === o.vendedor);
+    return { ...o, g: false, pub, ok, estado: ok ? 'disponible' : 'no-disponible' };
+  });
+}
+
 async function comprador(root, ctx) {
   const s = await ctx.d.miSolicitud();
   const activa = vigente(s);
   const ofertas = s ? await ctx.d.misOfertasRecibidas(s.version) : [];
-  // Consulta acotada: solo cuando el comprador tiene una solicitud activa.
+  let hayMas = !!ofertas.mas, ultimo = ofertas.ultimo || '';
+  // Consulta acotada: solo cuando el comprador tiene una solicitud activa (una página, no 300 publicaciones).
   let compatibles = [], errorCatalogo = false;
-  if (activa) {
-    try {
-      const candidatos = await ctx.d.listar({ localidad: s.localidad, categoria: s.categoria });
-      compatibles = candidatos.filter((p) => p.uid !== ctx.usuario.uid && compatible(p, s)).slice(0, 12);
-    } catch { errorCatalogo = true; }
-  }
-  // Fase 4.3: las ofertas con productos de Gestión se confirman en el servidor (vínculo vigente y producto publicado).
-  // Si no se puede confirmar, se muestran como no disponibles: nunca como disponibles sin verificar.
-  let estG = {};
-  if (ofertas.some((o) => o.origen === 'gestion')) {
-    try { for (const x of (await ctx.d.ofertasGestion.estado()).ofertas || []) estG[x.id] = x; } catch { estG = {}; }
-  }
-  const productos = await Promise.all(ofertas.map(async (o) => {
-    if (o.origen === 'gestion') {
-      const st = estG[o.id], ok = !!(st && st.disponible);
-      const pub = ok ? await ctx.d.publicacion(st.producto || o.producto).catch(() => null) : null;
-      return { ...o, g: true, ok, pub, motivo: st ? st.motivo : 'verificacion' };
-    }
-    let pub = null; try { pub = await ctx.d.publicacion(o.producto); } catch { /* nada */ }
-    return { ...o, g: false, pub, ok: !!(pub && pub.disponibilidad === 'disponible' && pub.uid === o.vendedor) };
-  }));
-  const vigentes = productos.filter((o) => o.ok), caidas = productos.filter((o) => !o.ok);
+  const [productos0] = await Promise.all([
+    completarOfertas(ctx, ofertas),
+    activa ? ctx.d.listar({ localidad: s.localidad, categoria: s.categoria, paginar: true })
+      .then((c) => { compatibles = c.filter((p) => p.uid !== ctx.usuario.uid && compatible(p, s)).slice(0, 12); }).catch(() => { errorCatalogo = true; }) : null,
+  ]);
+  const productos = productos0;
+  const vigentes = productos.filter((o) => o.estado === 'disponible'), caidas = productos.filter((o) => o.estado === 'no-disponible');
+  const sinVer = productos.filter((o) => o.estado === 'sin-verificar');
   if (location.hash !== '#solicitar') return;
   const zona = { provincia: ctx.zona.provincia || ctx.usuario.provincia || 'Tucumán', localidad: ctx.zona.localidad || ctx.usuario.localidad || '' };
 
@@ -113,7 +132,9 @@ async function comprador(root, ctx) {
   ${s ? `<section class="seccion" data-ofertas-recibidas><div class="seccion-cab"><h2>Ofertas recibidas${vigentes.length ? ` (${vigentes.length})` : ''}</h2></div>
     <p class="txt-sec" style="margin-bottom:12px">Respuestas que te mandaron los comercios. Escribiles para coordinar: Pekeron no participa del pago ni cobra comisiones.</p>
     ${vigentes.length ? `<div class="sol-lista" style="padding:0">${vigentes.map(tarjetaOferta).join('')}</div>` : activa ? `<div class="nota">${ico('campana')}<span>Todavía no recibiste ofertas. Te avisamos en Actividad cuando un comercio te ofrezca algo.</span></div>` : '<p class="txt-sec">Esta solicitud no recibió ofertas disponibles.</p>'}
+    ${sinVer.length ? `<h3 class="op-sub">Sin confirmar por ahora (${sinVer.length})</h3><p class="txt-sec">No pudimos comprobar si siguen disponibles. No es que se hayan vendido: probá actualizar en un rato.</p><div class="sol-lista" style="padding:0" data-ofertas-sinver>${sinVer.map(tarjetaOferta).join('')}</div>` : ''}
     ${caidas.length ? `<h3 class="op-sub">Ya no disponibles (${caidas.length})</h3><div class="sol-lista" style="padding:0" data-ofertas-caidas>${caidas.map(tarjetaOferta).join('')}</div>` : ''}
+    ${hayMas ? '<div class="centro" style="padding:12px"><button class="btn btn-sec" data-mas-ofertas>Ver más ofertas</button></div>' : ''}
   </section>` : ''}
 
   ${activa ? `<section class="seccion"><div class="seccion-cab"><h2>Coincidencias en el catálogo</h2></div>
@@ -145,6 +166,24 @@ async function comprador(root, ctx) {
     if (p) ctx.d.registrarConsulta(p).catch(() => {});
   });
   root.querySelector('[data-refrescar]')?.addEventListener('click', () => ctx.refrescar());
+  const bMasOf = root.querySelector('[data-mas-ofertas]');
+  if (bMasOf) bMasOf.onclick = async () => {
+    bMasOf.disabled = true;
+    try {
+      const sig = await ctx.d.misOfertasRecibidas(s.version, ultimo);
+      hayMas = !!sig.mas; ultimo = sig.ultimo || ultimo;
+      const extra = await completarOfertas(ctx, sig);
+      productos.push(...extra);
+      const lista = root.querySelector('[data-ofertas-recibidas] .sol-lista');
+      const ok = extra.filter((o) => o.estado === 'disponible');
+      if (lista && ok.length) lista.insertAdjacentHTML('beforeend', ok.map(tarjetaOferta).join(''));
+      else if (ok.length) bMasOf.parentElement.insertAdjacentHTML('beforebegin', `<div class="sol-lista" style="padding:0">${ok.map(tarjetaOferta).join('')}</div>`);
+      const resto = extra.filter((o) => o.estado !== 'disponible');
+      if (resto.length) bMasOf.parentElement.insertAdjacentHTML('beforebegin', `<div class="sol-lista" style="padding:0">${resto.map(tarjetaOferta).join('')}</div>`);
+      root.querySelectorAll('[data-contacto]').forEach((a) => a.onclick = () => { const p = productos.find((o) => o.pub && o.pub.id === a.dataset.contacto)?.pub; if (p) ctx.d.registrarConsulta(p).catch(() => {}); });
+      if (!hayMas) bMasOf.parentElement.remove(); else bMasOf.disabled = false;
+    } catch (x) { bMasOf.disabled = false; toast(x.message, 'error'); }
+  };
   const cerrar = root.querySelector('[data-cerrar-sol]');
   if (cerrar) cerrar.onclick = async () => {
     cerrar.disabled = true;
