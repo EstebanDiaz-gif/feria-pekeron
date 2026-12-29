@@ -112,7 +112,7 @@ function memo(clave, ttl, fn) {
   if (MEMO.size > 300) MEMO.delete(MEMO.keys().next().value);
   return p;
 }
-export function olvidarConsultas() { MEMO.clear(); }
+export function olvidarConsultas() { MEMO.clear(); CAT = { t: 0, p: null, fallo: 0, fresco: true }; }
 // Después de una escritura propia también se vuelve a pedir la copia compartida (la propia publicación tarda hasta 5 min en verse ahí).
 
 export const guardarPerfil = seguro(async (cambios) => {
@@ -215,12 +215,13 @@ async function consultaPub(w, lim, cursor) {
 // Fase 4.5: copia compartida del catálogo público (/api/catalogo, en Cloudflare). Todas las listas públicas salen de un
 // solo JSON que comparten todos los visitantes: 0 lecturas de Firestore por pantalla. Si no está disponible (o tiene más
 // de 1000 publicaciones y no alcanza), se consulta Firestore como antes. Solo información pública.
-let CAT = { t: 0, p: null, fallo: 0 };
+let CAT = { t: 0, p: null, fallo: 0, fresco: false };
 async function catalogoCompartido() {
   const ahora = Date.now();
   if (CAT.p && ahora - CAT.t < TTL_PUBLICO) return CAT.p;
   if (ahora - CAT.fallo < 5 * 60000 || typeof fetch !== 'function') return null;
-  const p = fetch('/api/catalogo').then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.v === 1 && d.completo && Array.isArray(d.publicaciones) ? d : null))
+  const fresco = CAT.fresco;
+  const p = fetch(fresco ? '/api/catalogo?fresco=1' : '/api/catalogo', fresco ? { cache: 'no-store' } : undefined).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.v === 1 && d.completo && Array.isArray(d.publicaciones) ? d : null))
     .catch(() => null).then((d) => { if (!d) { CAT = { t: 0, p: null, fallo: Date.now() }; } return d; });
   CAT = { t: ahora, p, fallo: 0 };
   return p;
@@ -539,7 +540,7 @@ export const moderar = seguro(async (id, { oculta, destacada } = {}) => {
   if (destacada !== undefined) c.destacada = !!destacada;
   await F.updateDoc(F.doc(db, 'publicaciones', id), c);
   if (oculta) await avisarBaja(id);
-  olvidarConsultas(); CAT = { t: 0, p: null, fallo: 0 };
+  olvidarConsultas();
 });
 export const destacadasAdmin = seguro(async () => {
   const s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('destacada', '==', true), F.limit(50)));

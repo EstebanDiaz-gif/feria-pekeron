@@ -91,13 +91,27 @@ test('dentro de 5 minutos responde de memoria (0 subsolicitudes); después, refr
   // los fundadores se vuelven a leer en la lectura completa (son pocos y no cambian)
 });
 
-test('sin índice de "actualizado" o sin bajas: vuelve a la lectura completa y nunca muestra lo pausado', async () => {
+test('sin índice de "actualizado": NO hace una lectura completa cada 5 minutos; la corrige en la lectura completa siguiente', async () => {
   Cat._reiniciar(); const N = nube(); N.sinIndiceAct = true;
   for (let i = 0; i < 10; i++) N.pubs.set('p' + i, pub(i));
   await pedir(N);
   N.pubs.set('p1', pub(1, { disponibilidad: 'vendida', actualizado: 9000 }));   // sin aviso de baja
-  const fin = avanzar(6 * 60000);
+  N.pedidos = [];
+  let fin = avanzar(6 * 60000);
+  try { await pedir(N); await pedir(N); assert.ok(!N.pedidos.includes('publicaciones:todo'), 'sin lectura completa a los 6 min'); } finally { fin(); }
+  fin = avanzar(16 * 60000);
   try { await pedir(N); const { d } = await pedir(N); assert.ok(!d.publicaciones.some((p) => p.id === 'p1')); assert.equal(d.total, 9); } finally { fin(); }
+});
+
+test('?fresco=1 (quien acaba de publicar): refresca enseguida, pero como mucho una vez cada 30 s', async () => {
+  Cat._reiniciar(); const N = nube();
+  for (let i = 0; i < 5; i++) N.pubs.set('p' + i, pub(i));
+  await pedir(N);
+  N.pubs.set('nueva', pub(9, { creado: 9000, actualizado: 9000 }));
+  let r = await pedir(N, 'https://feria.pekeronapp.com/api/catalogo?fresco=1');
+  assert.ok(!r.d.publicaciones.some((p) => p.id === 'nueva'), 'antes de 30 s no fuerza');
+  const fin = avanzar(31000);
+  try { r = await pedir(N, 'https://feria.pekeronapp.com/api/catalogo?fresco=1'); assert.ok(r.d.publicaciones.some((p) => p.id === 'nueva')); } finally { fin(); }
 });
 
 test('la lectura completa periódica corrige bajas que no llegaron; su intervalo se adapta para no pasar ~6.000 lecturas por día', async () => {

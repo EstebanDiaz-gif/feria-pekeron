@@ -91,7 +91,13 @@ async function refrescar(ctx, tipo) {
         if (p.actualizado > C.maxAct) C.maxAct = p.actualizado;
       }
       if (C.pubs.size > MAX) C.pubs = new Map([...C.pubs].sort((a, b) => b[1].c - a[1].c).slice(0, MAX));
-    } catch (e) { if (e.message === 'presupuesto') throw e; incremental = false; }   // sin índice (actualizado) o error: lectura completa
+    } catch (e) {
+      if (e.message === 'presupuesto') throw e;
+      // Sin el índice (disponibilidad + actualizado) u otro error: se sigue con la copia actual y la próxima lectura completa
+      // llega a su hora (nunca una lectura completa cada 5 minutos).
+      if (ahora - C.tCompleta < C.intervalo) { C.sinIncremental = true; C.vence = ahora + MINUTOS * 60000; return C.cuerpo; }
+      incremental = false;
+    }
   }
   if (!incremental) {
     const [l, tiendas, fund] = await Promise.all([
@@ -113,7 +119,7 @@ async function refrescar(ctx, tipo) {
   const tiendasL = [...C.tiendas.values()].map((j) => JSON.parse(j)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 300);
   C.cuerpo = `{"v":1,"actualizado":${ahora},"completo":${lista.length < MAX},"total":${lista.length},"lecturas":${ctx.lecturas},"subsolicitudes":${ctx.sub},`
     + `"fundadores":${JSON.stringify(C.fund)},"tiendas":${JSON.stringify(tiendasL)},"publicaciones":[${lista.map((x) => x.j).join(',')}]}`;
-  C.vence = ahora + MINUTOS * 60000;
+  C.vence = ahora + MINUTOS * 60000; C.t = ahora;
   return C.cuerpo;
 }
 
@@ -125,11 +131,14 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
   if (!ent) return responder('{"error":"No disponible en esta dirección.","codigo":"deshabilitado"}', 0, 404);
   if (env.CATALOGO_COMPARTIDO === '0') return responder('{"error":"Apagado.","codigo":"deshabilitado"}', 0, 503);
   const ahora = Date.now();
+  // ?fresco=1: quien acaba de publicar o cambiar algo pide la copia al día (como mucho un refresco cada 30 s por instancia).
+  const fresco = new URL(request.url).searchParams.get('fresco') === '1' && C && C.cuerpo && ahora - (C.t || 0) > 30000;
+  if (fresco) C.vence = 0;
   if (C && C.tipo === ent.tipo && C.cuerpo && ahora < C.vence) return responder(C.cuerpo, Math.round((C.vence - ahora) / 1000));
   const ctx = { fetch: (...a) => fetch(...a), base: `${env.FS_BASE || 'https://firestore.googleapis.com/v1'}/projects/${ent.feria.proyecto}/databases/(default)/documents`, key: ent.feria.key, sub: 0, lecturas: 0 };
   if (!refrescando) refrescando = refrescar(ctx, ent.tipo).finally(() => { refrescando = null; });
   // Con una copia anterior, se responde enseguida y el refresco sigue en segundo plano.
-  if (C && C.tipo === ent.tipo && C.cuerpo) { if (waitUntil) waitUntil(refrescando.catch(() => {})); return responder(C.cuerpo, 30); }
+  if (C && C.tipo === ent.tipo && C.cuerpo && !fresco) { if (waitUntil) waitUntil(refrescando.catch(() => {})); return responder(C.cuerpo, 30); }
   try { return responder(await refrescando, MINUTOS * 60); }
   catch (e) { console.error('catalogo', e); return responder('{"error":"No se pudo armar el catálogo.","codigo":"interno"}', 0, 503); }
 }
