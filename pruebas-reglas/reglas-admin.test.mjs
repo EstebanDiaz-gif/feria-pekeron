@@ -99,3 +99,19 @@ test('anuncios internos: los lee cualquiera; solo un administrador los cambia', 
   await assertSucceeds(setDoc(doc(como('adm'), 'config/anuncios'), { lista: [{ titulo: 'Hola' }], at: 1 }));
   await assertFails(setDoc(doc(como('adm'), 'config/otra'), { lista: [], at: 1 }));
 });
+
+test('bajas (copia compartida): las lee cualquiera; las escribe el dueño de la publicación o un administrador, con su uid y hora actual', async () => {
+  const b = (u, o = {}) => Object.assign({ at: Date.now(), uid: u }, o);
+  await assertSucceeds(setDoc(doc(como('v1'), 'bajas/p1'), b('v1')));
+  await assertSucceeds(getDoc(doc(anon(), 'bajas/p1')));
+  await assertSucceeds(getDocs(query(collection(anon(), 'bajas'), where('at', '>', 0), limit(50))));
+  await assertFails(setDoc(doc(como('c1'), 'bajas/p1'), b('c1')));                        // publicación ajena
+  await assertFails(setDoc(doc(como('v1'), 'bajas/p1'), b('c1')));                        // a nombre de otro
+  await assertFails(setDoc(doc(como('v1'), 'bajas/p1'), b('v1', { at: Date.now() - 3600000 })));  // hora vieja
+  await assertFails(setDoc(doc(como('v1'), 'bajas/p1'), b('v1', { titulo: 'x' })));      // nada más
+  await assertFails(setDoc(doc(como('v1'), 'bajas/nada'), b('v1')));                      // publicación inexistente
+  await assertSucceeds(setDoc(doc(como('adm'), 'bajas/p1'), b('adm')));
+  await assertFails(deleteDoc(doc(como('v1'), 'bajas/p1')));
+  // el administrador puede marcar la hora de cambio al moderar (la copia compartida la usa)
+  await assertSucceeds(updateDoc(doc(como('adm'), 'publicaciones/p1'), { destacada: true, actualizado: 5, moderado: 5 }));
+});

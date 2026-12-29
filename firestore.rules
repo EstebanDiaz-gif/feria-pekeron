@@ -44,6 +44,17 @@ service cloud.firestore {
       allow get, list, delete: if esAdmin();
       allow update: if false;
     }
+    // Bajas (fase 4.5): aviso público y mínimo (id + hora) de que una publicación dejó de estar disponible (pausada,
+    // vendida, oculta o borrada), para que la copia compartida del catálogo en Cloudflare la saque sin cuenta técnica.
+    // Lo escribe el dueño de la publicación (antes de borrarla) o un administrador. No contiene nada privado.
+    match /bajas/{id} {
+      allow get, list: if true;
+      allow create, update: if logueado() && request.resource.data.keys().hasOnly(['at', 'uid'])
+        && request.resource.data.at is int && request.resource.data.at > request.time.toMillis() - 600000 && request.resource.data.at < request.time.toMillis() + 600000
+        && request.resource.data.uid == request.auth.uid
+        && (get(/databases/$(database)/documents/publicaciones/$(id)).data.uid == request.auth.uid || esAdmin());
+      allow delete: if false;
+    }
     // Anuncios internos editables desde el panel (si no existe el documento, la app usa los de js/config.js).
     match /config/{d} {
       allow get: if true;
@@ -114,7 +125,7 @@ service cloud.firestore {
         && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 6
         && extrasPubOk(request.resource.data))
         // Administrador: solo destacar/quitar destacado y ocultar/mostrar (ocultar = pausada + oculta).
-        || (esAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['destacada', 'oculta', 'disponibilidad', 'moderado'])
+        || (esAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['destacada', 'oculta', 'disponibilidad', 'moderado', 'actualizado'])
             && request.resource.data.destacada is bool && request.resource.data.get('oculta', false) is bool
             && (request.resource.data.get('oculta', false) != true || request.resource.data.disponibilidad == 'pausada')
             && request.resource.data.disponibilidad in ['disponible', 'pausada', 'vendida']);

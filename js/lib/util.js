@@ -10,7 +10,7 @@ export function esc(v) {
 export function srcSeguro(v) {
   if (typeof v !== 'string') return '';
   if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return v;
-  return /^\/api\/gfoto\?[A-Za-z0-9=&%._~-]{1,600}$/.test(v) ? v : '';
+  return /^\/api\/(gfoto|pfoto)\?[A-Za-z0-9=&%._~-]{1,600}$/.test(v) ? v : '';
 }
 
 export function normalizar(t) {

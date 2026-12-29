@@ -113,6 +113,7 @@ function memo(clave, ttl, fn) {
   return p;
 }
 export function olvidarConsultas() { MEMO.clear(); }
+// Después de una escritura propia también se vuelve a pedir la copia compartida (la propia publicación tarda hasta 5 min en verse ahí).
 
 export const guardarPerfil = seguro(async (cambios) => {
   if (!actual) throw new Error('Tenés que ingresar primero.');
@@ -204,7 +205,31 @@ async function consultaPub(w, lim, cursor) {
   c.push(F.limit(lim));
   return F.getDocs(F.query(...c));
 }
+// Fase 4.5: copia compartida del catálogo público (/api/catalogo, en Cloudflare). Todas las listas públicas salen de un
+// solo JSON que comparten todos los visitantes: 0 lecturas de Firestore por pantalla. Si no está disponible (o tiene más
+// de 1000 publicaciones y no alcanza), se consulta Firestore como antes. Solo información pública.
+let CAT = { t: 0, p: null, fallo: 0 };
+async function catalogoCompartido() {
+  const ahora = Date.now();
+  if (CAT.p && ahora - CAT.t < TTL_PUBLICO) return CAT.p;
+  if (ahora - CAT.fallo < 5 * 60000 || typeof fetch !== 'function') return null;
+  const p = fetch('/api/catalogo').then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.v === 1 && d.completo && Array.isArray(d.publicaciones) ? d : null))
+    .catch(() => null).then((d) => { if (!d) { CAT = { t: 0, p: null, fallo: Date.now() }; } return d; });
+  CAT = { t: ahora, p, fallo: 0 };
+  return p;
+}
 export const listar = seguro(async (f = {}) => {
+  if (!f.uid && !f.incluirOcultas) {
+    const c = await catalogoCompartido();
+    if (c) {
+      let l = ordenar(filtrar(c.publicaciones, f), f.orden), mas = false;
+      if (f.paginar) { const n = f.pagina || 0; mas = (n + 1) * PAGINA < l.length; l = l.slice(n * PAGINA, (n + 1) * PAGINA); }
+      if (f.limite) l = l.slice(0, f.limite);
+      Object.defineProperty(l, 'mas', { value: mas, enumerable: false });
+      Object.defineProperty(l, 'cursor', { value: null, enumerable: false });
+      return l;
+    }
+  }
   if (f.uid) {
     // Mis publicaciones: todas (incluye pausadas y vendidas). Solo filtra por dueño: no necesita índice.
     const s = await memo('mias|' + f.uid, 30000, () => F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('uid', '==', f.uid))));
@@ -276,11 +301,17 @@ export const guardarPublicacion = seguro(async (d) => {
   return id;
 });
 
+// Fase 4.5: aviso público de baja (bajas/{id}) para que la copia compartida del catálogo saque enseguida lo pausado,
+// vendido, oculto o borrado. Si falla (por ejemplo, reglas todavía sin publicar) no frena nada: la copia lo corrige en
+// su próxima lectura completa.
+const avisarBaja = (id) => F.setDoc(F.doc(db, 'bajas', id), { at: Date.now(), uid: actual ? actual.uid : '' }).catch(() => {});
 export const cambiarDisponibilidad = seguro(async (id, disponibilidad) => {
   await F.updateDoc(F.doc(db, 'publicaciones', id), { disponibilidad, actualizado: Date.now() });
+  if (disponibilidad !== 'disponible') await avisarBaja(id);
   olvidarConsultas();
 });
 export const borrarPublicacion = seguro(async (id) => {
+  await avisarBaja(id);   // antes de borrar: las reglas comprueban que la publicación sea de quien avisa
   const b = F.writeBatch(db);
   b.delete(F.doc(db, 'fotosPub', id)); b.delete(F.doc(db, 'publicaciones', id));
   await b.commit(); olvidarConsultas();
@@ -480,10 +511,12 @@ export const denunciasAdmin = seguro(async () => {
 });
 export const descartarDenuncia = seguro(async (id) => { await F.deleteDoc(F.doc(db, 'denuncias', id)); });
 export const moderar = seguro(async (id, { oculta, destacada } = {}) => {
-  const c = { moderado: Date.now() };
+  const c = { moderado: Date.now(), actualizado: Date.now() };
   if (oculta !== undefined) { c.oculta = !!oculta; c.disponibilidad = oculta ? 'pausada' : 'disponible'; }
   if (destacada !== undefined) c.destacada = !!destacada;
-  await F.updateDoc(F.doc(db, 'publicaciones', id), c); olvidarConsultas();
+  await F.updateDoc(F.doc(db, 'publicaciones', id), c);
+  if (oculta) await avisarBaja(id);
+  olvidarConsultas(); CAT = { t: 0, p: null, fallo: 0 };
 });
 export const destacadasAdmin = seguro(async () => {
   const s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('destacada', '==', true), F.limit(50)));
