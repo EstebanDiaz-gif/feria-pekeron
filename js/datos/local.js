@@ -299,3 +299,45 @@ export async function misOfertasRecibidas(version, despues = '') {
 export async function fotosDe(p) { return (p && p.fotos) || []; }
 export async function publicacionesPorId(ids) { const m = new Map(); for (const id of ids) { const p = await get('publicaciones', id); if (p) m.set(id, p); } return m; }
 export function olvidarConsultas() {}
+
+// ---------- Fase 4.5: denuncias y administración (modo prueba local) ----------
+// En el modo local el panel se habilita con localStorage 'feria.demoAdmin' = '1' (solo datos de este navegador).
+const DEN = 'feria.demo.denuncias', SUS = 'feria.demo.suspendidos', ANU = 'feria.demo.anuncios';
+const lsLeer = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+const lsPoner = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* nada */ } };
+export async function esAdmin() { try { return !!actual && localStorage.getItem('feria.demoAdmin') === '1'; } catch { return false; } }
+async function soloAdmin() { if (!(await esAdmin())) throw new Error('Solo para administradores de Pekeron.'); }
+export async function denunciar(pubId, motivo, detalle = '') {
+  cuentaRequerida();
+  if (!(await get('publicaciones', pubId))) throw new Error('Esa publicación ya no existe.');
+  const l = lsLeer(DEN, {}), id = pubId + '_' + actual.uid;
+  if (l[id]) throw new Error('Ya denunciaste esta publicación. Gracias: la estamos revisando.');
+  l[id] = { id, pub: pubId, motivo, detalle: String(detalle).slice(0, 300), uid: actual.uid, at: Date.now() }; lsPoner(DEN, l);
+}
+export async function resumenAdmin() {
+  await soloAdmin();
+  const pubs = await todos('publicaciones'), perfiles = await todos('perfiles'), sols = await todos('solicitudes'), ofs = await todos('ofertas'), tiendas = await todos('tiendas');
+  const hace = (d) => Date.now() - d * 86400000;
+  return { usuarios: perfiles.length, comercios: perfiles.filter((p) => p.tipo === 'comercio').length, pubs: pubs.length,
+    disponibles: pubs.filter((p) => p.disponibilidad === 'disponible').length, solicitudes: sols.filter((s) => s.estado === 'abierta').length,
+    ofertas: ofs.length, denuncias: Object.keys(lsLeer(DEN, {})).length, tiendas: tiendas.length,
+    u7: perfiles.filter((p) => (p.creado || 0) >= hace(7)).length, u30: perfiles.filter((p) => (p.creado || 0) >= hace(30)).length,
+    p7: pubs.filter((p) => (p.creado || 0) >= hace(7)).length, p30: pubs.filter((p) => (p.creado || 0) >= hace(30)).length };
+}
+export async function denunciasAdmin() { await soloAdmin(); return Object.values(lsLeer(DEN, {})).sort((a, b) => b.at - a.at).slice(0, 50); }
+export async function descartarDenuncia(id) { await soloAdmin(); const l = lsLeer(DEN, {}); delete l[id]; lsPoner(DEN, l); }
+export async function moderar(id, { oculta, destacada } = {}) {
+  await soloAdmin();
+  const p = await get('publicaciones', id); if (!p) throw new Error('Esa publicación ya no existe.');
+  if (oculta !== undefined) { p.oculta = !!oculta; p.disponibilidad = oculta ? 'pausada' : 'disponible'; }
+  if (destacada !== undefined) p.destacada = !!destacada;
+  p.moderado = Date.now(); await put('publicaciones', p);
+}
+export async function destacadasAdmin() { await soloAdmin(); return (await todos('publicaciones')).filter((p) => p.destacada).slice(0, 50); }
+export async function suspender(uid, motivo) { await soloAdmin(); if (uid === actual.uid) throw new Error('No podés suspender tu propia cuenta.'); const l = lsLeer(SUS, {}); l[uid] = { uid, motivo: String(motivo || '').slice(0, 200), at: Date.now() }; lsPoner(SUS, l); }
+export async function reactivar(uid) { await soloAdmin(); const l = lsLeer(SUS, {}); delete l[uid]; lsPoner(SUS, l); }
+export async function suspendidosAdmin() { await soloAdmin(); return Object.values(lsLeer(SUS, {})); }
+export async function fundadoresAdmin() { await soloAdmin(); return Object.entries(leerFund()).map(([uid, n]) => ({ uid, n: typeof n === 'object' ? n.n : n })).sort((a, b) => a.n - b.n); }
+export async function anunciosAdmin() { await soloAdmin(); return lsLeer(ANU, null); }
+export async function guardarAnuncios(lista) { await soloAdmin(); lsPoner(ANU, lista.slice(0, 5)); }
+export async function anunciosPublicos() { return lsLeer(ANU, []) || []; }

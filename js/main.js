@@ -39,9 +39,11 @@ const RUTAS = {
   editar: () => import('./vistas/publicar.js'),
   'mi-tienda': () => import('./vistas/mi-tienda.js'),
   perfil: () => import('./vistas/perfil.js'),
+  admin: () => import('./vistas/admin.js'),
+  legal: () => import('./vistas/legal.js'),
 };
-const CON_PARAM = ['producto', 'tienda', 'editar', 'categoria'];
-const PRIVADAS = ['panel', 'mis-productos', 'publicar', 'editar', 'mi-tienda', 'perfil', 'solicitar', 'oportunidades'];
+const CON_PARAM = ['producto', 'tienda', 'editar', 'categoria', 'legal'];
+const PRIVADAS = ['admin', 'panel', 'mis-productos', 'publicar', 'editar', 'mi-tienda', 'perfil', 'solicitar', 'oportunidades'];
 
 function leerRuta() {
   const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'inicio';

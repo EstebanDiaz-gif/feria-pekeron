@@ -52,7 +52,15 @@ export async function vista(root, _r, ctx) {
       </div>
     </section>
   </div>
+  <section class="cuenta-legal"><h2 class="grupo-tit">Ayuda y normas</h2><div class="menu-lista">
+    ${fila('#legal-seguro', 'escudo', 'Comprar y vender seguro', 'Consejos para evitar estafas')}
+    ${fila('#legal-normas', 'info', 'Normas de publicación', 'Qué se puede publicar y qué no')}
+    ${fila('#legal-terminos', 'info', 'Términos y condiciones', 'Cómo funciona el servicio')}
+    ${fila('#legal-privacidad', 'info', 'Política de privacidad', 'Qué datos guardamos y para qué')}
+  </div></section>
+  <div data-admin-acceso></div>
   <p class="pie-cuenta"><a href="${esc(linkGestion)}" rel="noopener">¿Tenés un negocio? Conocé Pekeron Gestión</a></p>`;
+  if (u && ctx.d.esAdmin) ctx.d.esAdmin().then((si) => { const c = root.querySelector('[data-admin-acceso]'); if (si && c) c.innerHTML = `<div class="menu-lista">${fila('#admin', 'escudo', 'Administración', 'Indicadores, denuncias, destacadas y fundadores')}</div>`; }).catch(() => {});
 
   root.querySelector('[data-zona]').onclick = () => ctx.cambiarZona();
   root.querySelector('[data-ayuda]').onclick = () => hoja(`<ol class="como-funciona">

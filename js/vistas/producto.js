@@ -3,7 +3,7 @@ import { esc, srcSeguro, fmtPrecio, waLink } from '../lib/util.js';
 import { protegerWhatsApp } from '../lib/acceso.js';
 import { insignia } from '../lib/fundadores.js';
 import { ico } from '../lib/iconos.js';
-import { toast } from '../lib/dom.js';
+import { toast, hoja, cargandoBtn } from '../lib/dom.js';
 import { categoria, ESTADOS } from '../datos/catalogo.js';
 import { avatar, grilla, metaPub, vacio, atras } from './componentes.js';
 
@@ -13,7 +13,8 @@ export async function vista(root, r, ctx) {
   const p = await ctx.d.publicacion(r.param);
   const u = ctx.usuario;
   const mia = p && u && p.uid === u.uid;
-  if (!p || (p.disponibilidad === 'pausada' && !mia)) {
+  const admin = !!(p && p.disponibilidad === 'pausada' && !mia && u && ctx.d.esAdmin && await ctx.d.esAdmin().catch(() => false));
+  if (!p || (p.disponibilidad === 'pausada' && !mia && !admin)) {
     root.innerHTML = vacio('Esta publicación no está disponible', 'Puede que la hayan pausado o borrado.', '<a class="btn btn-pri" href="#buscar">Ver otras publicaciones</a>');
     return;
   }
@@ -100,6 +101,11 @@ export async function vista(root, r, ctx) {
       </div>
     </div>
 
+    <div class="detalle-pie">
+      ${!mia && p.origen !== 'gestion' ? `<button class="btn-link txt-sec" data-denunciar>${ico('info')} Denunciar esta publicación</button>` : ''}
+      <div data-admin-pub></div>
+    </div>
+
     ${otras.length ? `<section class="seccion"><div class="seccion-cab"><h2>Más de ${esc(t.nombre)}</h2><a href="#tienda-${esc(t.slug)}">Ver tienda</a></div>${grilla(otras, { mostrarTienda: false })}</section>` : ''}
   </div>`;
 
@@ -145,10 +151,54 @@ export async function vista(root, r, ctx) {
     try { await navigator.clipboard.writeText(url); toast('Link copiado. Pegalo donde quieras compartirlo.'); }
     catch { toast('No se pudo copiar el link en este navegador.', 'error'); }
   };
+  // ---- Fase 4.5: denuncias y moderación ----
+  const bDen = root.querySelector('[data-denunciar]');
+  if (bDen) bDen.onclick = () => abrirDenuncia(p, ctx);
+  if (u && p.origen !== 'gestion' && ctx.d.esAdmin) ctx.d.esAdmin().then((si) => { if (si && root.isConnected) barraAdmin(root.querySelector('[data-admin-pub]'), p, ctx); }).catch(() => {});
+
   const pista = root.querySelector('[data-pista]'), num = root.querySelector('[data-num]'), puntos = root.querySelectorAll('[data-puntos] span');
   if (pista && num) pista.addEventListener('scroll', () => {
     const i = Math.round(pista.scrollLeft / pista.clientWidth);
     puntos.forEach((x, k) => x.classList.toggle('on', k === i));
     num.textContent = `Foto ${i + 1} de ${fotos.length}`;
   }, { passive: true });
+}
+
+const MOTIVOS = [['prohibido', 'Producto prohibido o ilegal'], ['estafa', 'Posible estafa'], ['falso', 'Falso o engañoso'],
+  ['ofensivo', 'Contenido ofensivo'], ['repetido', 'Publicación repetida o spam'], ['otro', 'Otro motivo']];
+function abrirDenuncia(p, ctx) {
+  if (!ctx.usuario) { toast('Ingresá con tu cuenta para denunciar una publicación.'); ctx.ir('ingresar'); return; }
+  const { el, cerrar } = hoja(`<form class="form" data-f>
+    <p class="txt-sec">Contanos qué pasa con «${esc(p.titulo)}». El equipo de Pekeron la revisa; el vendedor no ve quién denunció.</p>
+    <fieldset><legend class="etq">Motivo</legend>${MOTIVOS.map(([id, t], i) => `<label class="opcion-fila"><input type="radio" name="motivo" value="${id}" ${i ? '' : 'required'}> ${esc(t)}</label>`).join('')}</fieldset>
+    <label class="etq" for="den-det">Detalle (opcional)</label>
+    <textarea id="den-det" name="detalle" maxlength="300" rows="3" placeholder="Ej: pide una seña por transferencia antes de mostrar el producto"></textarea>
+    <div class="fila-btns"><button type="button" class="btn btn-sec" data-cerrar>Cancelar</button><button class="btn btn-pri" data-enviar>Enviar denuncia</button></div>
+  </form>`, { titulo: 'Denunciar publicación' });
+  el.querySelector('[data-f]').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), b = el.querySelector('[data-enviar]');
+    if (!f.get('motivo')) { toast('Elegí un motivo.', 'error'); return; }
+    cargandoBtn(b, true, 'Enviando…');
+    try { await ctx.d.denunciar(p.id, f.get('motivo'), f.get('detalle') || ''); cerrar(); toast('Gracias. Recibimos tu denuncia y la vamos a revisar.'); }
+    catch (er) {
+      cargandoBtn(b, false);
+      toast(/permis|insufficient/i.test(er.message) ? 'Ya habías denunciado esta publicación, o las denuncias todavía no están habilitadas.' : er.message, 'error');
+    }
+  };
+}
+function barraAdmin(caja, p, ctx) {
+  if (!caja) return;
+  const pintar = () => {
+    caja.innerHTML = `<div class="nota admin-nota">${ico('escudo')}<span><b>Administración</b>${p.oculta ? ' · oculta por moderación' : ''}${p.destacada ? ' · destacada' : ''}</span></div>
+      <div class="fila-btns"><button class="btn btn-sec btn-chico" data-adm="dest">${p.destacada ? 'Quitar destacado' : 'Destacar'}</button>
+      <button class="btn ${p.oculta ? 'btn-sec' : 'btn-peligro'} btn-chico" data-adm="ocul">${p.oculta ? 'Volver a mostrar' : 'Ocultar publicación'}</button></div>`;
+    caja.querySelectorAll('[data-adm]').forEach((b) => { b.onclick = async () => {
+      const cambio = b.dataset.adm === 'dest' ? { destacada: !p.destacada } : { oculta: !p.oculta };
+      cargandoBtn(b, true, 'Guardando…');
+      try { await ctx.d.moderar(p.id, cambio); Object.assign(p, cambio); toast('Listo.'); pintar(); }
+      catch (e) { cargandoBtn(b, false); toast(e.message, 'error'); }
+    }; });
+  };
+  pintar();
 }

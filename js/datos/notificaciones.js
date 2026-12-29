@@ -10,6 +10,7 @@ import { canalesDeProductos, compatible, vigente } from './solicitudes.js';
 const VISTO = 'feria.notif.visto';           // clave vieja (una sola por dispositivo)
 const ENVIADAS = 'feria.ofertas.enviadas.';    // + uid
 const DIA = 86400000;
+const LINK_ANUNCIO = /^(#[a-z0-9-]{1,60}|https:\/\/([a-z0-9-]+\.)?pekeronapp\.com(\/[^\s"'<>]{0,100})?)$/;
 const MAX_ENVIADAS = 50;
 
 // "Ya lo vi" por cuenta y dispositivo: dos personas en el mismo celular no se mezclan.
@@ -43,6 +44,14 @@ export async function armar(ctx) {
   const d = ctx.d, u = ctx.usuario, ahora = Date.now();
   const r = { destacadas: [], ventas: [], compras: [], tiendas: [] };
 
+  // Fase 4.5: novedades cargadas desde el panel de administración (config/anuncios, 1 lectura cada 6 h por dispositivo).
+  let extra = [];
+  try { extra = d.anunciosPublicos ? (await d.anunciosPublicos()) || [] : []; } catch { extra = []; }
+  for (const [i, a] of extra.entries()) {
+    if (!a || !a.titulo) continue;
+    r.destacadas.push({ id: 'adm-' + i + '-' + String(a.titulo).slice(0, 20), titulo: String(a.titulo).slice(0, 80), texto: String(a.texto || '').slice(0, 240),
+      at: Math.min(ahora, Number(a.at) || ahora), link: LINK_ANUNCIO.test(a.link || '') ? a.link : '', ilus: 'estrella', externo: /^https:/.test(a.link || '') });
+  }
   for (const a of anuncios || []) {
     r.destacadas.push({ id: 'a-' + a.id, titulo: a.titulo, texto: a.texto, at: a.fecha ? Math.min(ahora, Date.parse(a.fecha + 'T12:00:00-03:00')) : 0,   // nunca en el futuro
       link: a.link, ilus: a.icono || 'estrella', externo: /^https:\/\//.test(a.link) });

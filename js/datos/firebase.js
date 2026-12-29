@@ -444,3 +444,72 @@ export const misOfertasRecibidas = seguro(async (version, despues = '') => {
   Object.defineProperty(l, 'ultimo', { value: r.docs.length ? r.docs[r.docs.length - 1].id : '', enumerable: false });
   return l;
 });
+
+// ---------- Fase 4.5: denuncias y administración ----------
+// Los permisos los deciden las reglas (admins/{uid} se crea a mano en la consola): la interfaz solo muestra el panel
+// a quien las reglas dejan leer su marca. Los números salen de conteos del servidor (1 lectura cada 1000 documentos),
+// nunca de bajar colecciones enteras, y no hay conexiones en tiempo real.
+let ADMIN = null;   // { uid, si }
+export const esAdmin = async () => {
+  if (!actual) return false;
+  if (ADMIN && ADMIN.uid === actual.uid) return ADMIN.si;
+  let si = false;
+  try { si = (await F.getDoc(F.doc(db, 'admins', actual.uid))).exists(); } catch { si = false; }   // reglas sin publicar: no es admin
+  ADMIN = { uid: actual.uid, si };
+  return si;
+};
+export const denunciar = seguro(async (pubId, motivo, detalle = '') => {
+  if (!actual) throw new Error('Ingresá para denunciar una publicación.');
+  await F.setDoc(F.doc(db, 'denuncias', pubId + '_' + actual.uid), { pub: pubId, motivo, detalle: String(detalle).slice(0, 300), uid: actual.uid, at: F.serverTimestamp() });
+});
+const contar = async (q) => { try { return (await F.getCountFromServer(q)).data().count; } catch { return null; } };
+export const resumenAdmin = seguro(async () => {
+  const C = (n) => F.collection(db, n), Q = F.query, W = F.where, hace = (d) => Date.now() - d * 86400000;
+  const [usuarios, comercios, pubs, disponibles, solicitudes, ofertas, denuncias, tiendas, u7, u30, p7, p30] = await Promise.all([
+    contar(C('usuarios')), contar(Q(C('usuarios'), W('tipo', '==', 'comercio'))), contar(C('publicaciones')),
+    contar(Q(C('publicaciones'), W('disponibilidad', '==', 'disponible'))), contar(Q(C('solicitudes'), W('estado', '==', 'abierta'))),
+    contar(F.collectionGroup(db, 'ofertas')), contar(C('denuncias')), contar(C('tiendas')),
+    contar(Q(C('usuarios'), W('creado', '>=', hace(7)))), contar(Q(C('usuarios'), W('creado', '>=', hace(30)))),
+    contar(Q(C('publicaciones'), W('creado', '>=', hace(7)))), contar(Q(C('publicaciones'), W('creado', '>=', hace(30)))),
+  ]);
+  return { usuarios, comercios, pubs, disponibles, solicitudes, ofertas, denuncias, tiendas, u7, u30, p7, p30 };
+});
+export const denunciasAdmin = seguro(async () => {
+  const s = await F.getDocs(F.query(F.collection(db, 'denuncias'), F.orderBy('at', 'desc'), F.limit(50)));
+  return s.docs.map((d) => { const x = d.data(); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : 0 }; });
+});
+export const descartarDenuncia = seguro(async (id) => { await F.deleteDoc(F.doc(db, 'denuncias', id)); });
+export const moderar = seguro(async (id, { oculta, destacada } = {}) => {
+  const c = { moderado: Date.now() };
+  if (oculta !== undefined) { c.oculta = !!oculta; c.disponibilidad = oculta ? 'pausada' : 'disponible'; }
+  if (destacada !== undefined) c.destacada = !!destacada;
+  await F.updateDoc(F.doc(db, 'publicaciones', id), c); olvidarConsultas();
+});
+export const destacadasAdmin = seguro(async () => {
+  const s = await F.getDocs(F.query(F.collection(db, 'publicaciones'), F.where('destacada', '==', true), F.limit(50)));
+  return s.docs.map((d) => ({ id: d.id, ...d.data() }));
+});
+export const suspender = seguro(async (uid, motivo) => {
+  await F.setDoc(F.doc(db, 'suspendidos', uid), { motivo: String(motivo || '').slice(0, 200), at: F.serverTimestamp(), por: actual.uid });
+});
+export const reactivar = seguro(async (uid) => { await F.deleteDoc(F.doc(db, 'suspendidos', uid)); });
+export const suspendidosAdmin = seguro(async () => {
+  const s = await F.getDocs(F.query(F.collection(db, 'suspendidos'), F.limit(100)));
+  return s.docs.map((d) => { const x = d.data(); return { uid: d.id, motivo: x.motivo || '', at: x.at && x.at.toMillis ? x.at.toMillis() : 0 }; });
+});
+export const fundadoresAdmin = seguro(async () => {
+  const s = await F.getDocs(F.query(F.collection(db, 'fundadores'), F.orderBy('n'), F.limit(100)));
+  return s.docs.map((d) => ({ uid: d.id, ...d.data(), at: d.data().at && d.data().at.toMillis ? d.data().at.toMillis() : 0 }));
+});
+export const anunciosAdmin = seguro(async () => { const s = await F.getDoc(F.doc(db, 'config', 'anuncios')); return s.exists() ? (s.data().lista || []) : null; });
+export const guardarAnuncios = seguro(async (lista) => { await F.setDoc(F.doc(db, 'config', 'anuncios'), { lista: lista.slice(0, 5), at: Date.now() }); try { localStorage.removeItem('feria.anuncios.v1'); } catch { /* nada */ } });
+// Novedades públicas del panel (config/anuncios): guardadas 6 h en el dispositivo para no leer en cada pantalla.
+const ANU_LS = 'feria.anuncios.v1';
+export const anunciosPublicos = async () => {
+  const g = leerLS(ANU_LS);
+  if (g && Date.now() - g.t < 6 * 3600000) return g.l;
+  let l = [];
+  try { const s = await F.getDoc(F.doc(db, 'config', 'anuncios')); l = s.exists() ? (s.data().lista || []).map((a) => ({ ...a, at: s.data().at })) : []; } catch { l = []; }
+  ponerLS(ANU_LS, { t: Date.now(), l });
+  return l;
+};
