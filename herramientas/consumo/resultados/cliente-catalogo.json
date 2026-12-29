@@ -1,0 +1,216 @@
+{
+ "anonimo": [
+  {
+   "paso": "inicio (primera carga, incluye arranque)",
+   "lecturas": 1,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 0,
+   "api_llamadas": 30,
+   "kb_api": 1193,
+   "por_coleccion": {
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "buscar \"zapatillas\"",
+   "lecturas": 1,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 0,
+   "api_llamadas": 14,
+   "kb_api": 82,
+   "por_coleccion": {
+    "config": 1
+   }
+  },
+  {
+   "paso": "buscar \"remera\"",
+   "lecturas": 0,
+   "escrituras": 0,
+   "consultas": 0,
+   "kb_firestore": 0,
+   "api_llamadas": 42,
+   "kb_api": 199,
+   "por_coleccion": {}
+  },
+  {
+   "paso": "categoría ropa",
+   "lecturas": 0,
+   "escrituras": 0,
+   "consultas": 0,
+   "kb_firestore": 0,
+   "api_llamadas": 14,
+   "kb_api": 82,
+   "por_coleccion": {}
+  },
+  {
+   "paso": "producto",
+   "lecturas": 3,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 117,
+   "api_llamadas": 4,
+   "kb_api": 23,
+   "por_coleccion": {
+    "publicaciones": 1,
+    "fotosPub": 1,
+    "tiendas": 1
+   }
+  },
+  {
+   "paso": "tienda",
+   "lecturas": 1,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 0,
+   "api_llamadas": 12,
+   "kb_api": 70,
+   "por_coleccion": {
+    "tiendas": 1
+   }
+  },
+  {
+   "paso": "volver al inicio",
+   "lecturas": 0,
+   "escrituras": 0,
+   "consultas": 0,
+   "kb_firestore": 0,
+   "api_llamadas": 28,
+   "kb_api": 117,
+   "por_coleccion": {}
+  },
+  {
+   "paso": "recargar la app",
+   "lecturas": 0,
+   "escrituras": 0,
+   "consultas": 0,
+   "kb_firestore": 0,
+   "api_llamadas": 30,
+   "kb_api": 1193,
+   "por_coleccion": {}
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ],
+ "comprador": [
+  {
+   "paso": "inicio (con sesión: campanita)",
+   "lecturas": 14,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 1,
+   "api_llamadas": 30,
+   "kb_api": 1193,
+   "por_coleccion": {
+    "usuarios": 1,
+    "contadores": 1,
+    "usuarios/favoritos": 12
+   }
+  },
+  {
+   "paso": "actividad",
+   "lecturas": 56,
+   "escrituras": 0,
+   "consultas": 7,
+   "kb_firestore": 4,
+   "api_llamadas": 12,
+   "kb_api": 70,
+   "por_coleccion": {
+    "config": 1,
+    "solicitudes": 1,
+    "usuarios/favoritos": 12,
+    "usuarios/consultados": 10,
+    "solicitudes/ofertas": 30
+   }
+  },
+  {
+   "paso": "lo que necesito (35 ofertas)",
+   "lecturas": 6,
+   "escrituras": 0,
+   "consultas": 6,
+   "kb_firestore": 0,
+   "api_llamadas": 11,
+   "kb_api": 64,
+   "por_coleccion": {
+    "solicitudes": 1,
+    "publicaciones": 5
+   }
+  },
+  {
+   "paso": "favoritos",
+   "lecturas": 12,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 1,
+   "api_llamadas": 12,
+   "kb_api": 70,
+   "por_coleccion": {
+    "usuarios/favoritos": 12
+   }
+  },
+  {
+   "paso": "volver al inicio",
+   "lecturas": 0,
+   "escrituras": 0,
+   "consultas": 0,
+   "kb_firestore": 0,
+   "api_llamadas": 28,
+   "kb_api": 117,
+   "por_coleccion": {}
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ],
+ "vendedor": [
+  {
+   "paso": "inicio (con sesión: campanita)",
+   "lecturas": 3,
+   "escrituras": 0,
+   "consultas": 3,
+   "kb_firestore": 0,
+   "api_llamadas": 58,
+   "kb_api": 1310,
+   "por_coleccion": {
+    "usuarios": 1,
+    "contadores": 1
+   }
+  },
+  {
+   "paso": "mi negocio",
+   "lecturas": 80,
+   "escrituras": 0,
+   "consultas": 8,
+   "kb_firestore": 194,
+   "api_llamadas": 2,
+   "kb_api": 0,
+   "por_coleccion": {
+    "publicaciones": 20,
+    "tiendas": 1,
+    "consultas": 50,
+    "config": 1,
+    "solicitudes": 6
+   }
+  },
+  {
+   "paso": "oportunidades",
+   "lecturas": 5,
+   "escrituras": 0,
+   "consultas": 1,
+   "kb_firestore": 1,
+   "api_llamadas": 1,
+   "kb_api": 0,
+   "por_coleccion": {
+    "solicitudes": 5
+   }
+  },
+  {
+   "paso": "_errores",
+   "errores": []
+  }
+ ]
+}

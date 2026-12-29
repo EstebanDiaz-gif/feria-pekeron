@@ -7,6 +7,12 @@ import asyncio, json, os, sys, mimetypes
 from playwright.async_api import async_playwright
 AQUI = os.path.dirname(os.path.abspath(__file__))
 APP, MODELO, GJSON, SALIDA = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+# Fase 4.5: modelo 'catalogo' = datos de la 4.4 + copia compartida (/api/catalogo armada con los mismos datos sembrados).
+SEMILLA = 'despues' if MODELO == 'catalogo' else MODELO
+JS_CATALOGO = '''(()=>{const l=[];for(const [k,x] of window.__FS.db){const m=/^publicaciones\\/([^/]+)$/.exec(k);if(!m||x.disponibilidad!=='disponible')continue;
+const {fotos,pre,...r}=x;const c=x.creado&&x.creado.toMillis?x.creado.toMillis():x.creado;l.push({id:m[1],...r,creado:c,fotos:(x.nfotos||(fotos&&fotos.length))?['/api/pfoto?id='+m[1]+'&v='+(x.actualizado||c||0)]:[]});}
+l.sort((a,b)=>(b.creado||0)-(a.creado||0));const ti=[],fu=[];for(const [k,x] of window.__FS.db){let m=/^tiendas\\/([^/]+)$/.exec(k);if(m){const {logo,portada,...r}=x;ti.push({slug:m[1],...r});}m=/^fundadores\\/([^/]+)$/.exec(k);if(m)fu.push([m[1],x.n]);}
+return JSON.stringify({v:1,actualizado:Date.now(),completo:l.length<1000,total:l.length,fundadores:fu,tiendas:ti.slice(0,300),publicaciones:l.slice(0,1000)});})()'''
 ORIGEN = 'https://feria-pekeron.pages.dev'
 STUB = 'https://www.gstatic.com/firebasejs/10.12.2/'
 
@@ -14,6 +20,7 @@ async def correr(pw, persona, pasos):
     b = await pw.chromium.launch(executable_path='/usr/bin/google-chrome')
     ctx = await b.new_context(viewport={'width': 390, 'height': 844})
     api = {'llamadas': 0, 'bytes': 0, 'detalle': {}}
+    ref = []
     async def ruta(r):
         u = r.request.url
         if u.startswith(STUB):
@@ -22,12 +29,15 @@ async def correr(pw, persona, pasos):
         if u.startswith(ORIGEN + '/api/'):
             nombre = u[len(ORIGEN):].split('?')[0]
             if nombre == '/api/gestion': cuerpo = open(GJSON, 'rb').read()
+            elif nombre == '/api/catalogo' and MODELO == 'catalogo': cuerpo = (await ref[0].evaluate(JS_CATALOGO)).encode()
+            elif nombre == '/api/catalogo': return await r.fulfill(status=404, body='')
+            elif nombre == '/api/pfoto': cuerpo = b'\xff' * 6000
             elif nombre.startswith('/api/gestion/foto'): cuerpo = b'\xff' * 9000
             elif nombre == '/api/vinculo/estado': cuerpo = b'{"vinculos":[]}'
             elif nombre == '/api/ofertas/estado': cuerpo = b'{"ofertas":[]}'
             else: cuerpo = b'{}'
             api['llamadas'] += 1; api['bytes'] += len(cuerpo); api['detalle'][nombre] = api['detalle'].get(nombre, 0) + 1
-            return await r.fulfill(body=cuerpo, content_type='application/json' if 'foto' not in nombre else 'image/webp')
+            return await r.fulfill(body=cuerpo, content_type='application/json' if 'foto' not in nombre else 'image/webp', headers={'cache-control': 'public, max-age=31536000, immutable'} if 'foto' in nombre else {})
         if u.startswith(ORIGEN):
             p = u[len(ORIGEN):].split('?')[0].split('#')[0]
             if p in ('', '/'): p = '/index.html'
@@ -38,9 +48,9 @@ async def correr(pw, persona, pasos):
         return await r.abort()
     await ctx.route('**/*', ruta)
     await ctx.add_init_script(path=os.path.join(AQUI, 'sembrar.js'))
-    pg = await ctx.new_page()
+    pg = await ctx.new_page(); ref.append(pg)
     errores = []; pg.on('pageerror', lambda e: errores.append(str(e)))
-    await pg.goto(ORIGEN + '/'); await pg.evaluate(f"localStorage.setItem('__SEMILLA', JSON.stringify({{modelo:'{MODELO}'}})); localStorage.setItem('__USER', {json.dumps(persona or '')}); localStorage.setItem('feria.modo','firebase')")
+    await pg.goto(ORIGEN + '/'); await pg.evaluate(f"localStorage.setItem('__SEMILLA', JSON.stringify({{modelo:'{SEMILLA}'}})); localStorage.setItem('__USER', {json.dumps(persona or '')}); localStorage.setItem('feria.modo','firebase')")
     out = []
     primero = True
     for nombre, accion in pasos:

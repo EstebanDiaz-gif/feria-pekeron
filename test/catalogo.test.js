@@ -7,7 +7,7 @@ import * as Foto from '../functions/api/pfoto.js';
 
 // Firestore simulado: publicaciones y bajas, con runQuery (igualdad, mayor que, orden y límite) y lectura por id.
 function nube() {
-  const N = { pubs: new Map(), bajas: new Map(), sub: 0, sinIndiceAct: false, pedidos: [] };
+  const N = { pubs: new Map(), bajas: new Map(), tiendas: new Map(), fundadores: new Map(), sub: 0, sinIndiceAct: false, pedidos: [] };
   N.fetch = async (url, o = {}) => {
     N.sub++;
     const u = String(url);
@@ -16,7 +16,8 @@ function nube() {
       const filtros = q.where ? (q.where.compositeFilter ? q.where.compositeFilter.filters : [q.where]).map((x) => x.fieldFilter) : [];
       if (col === 'publicaciones' && N.sinIndiceAct && filtros.some((x) => x.field.fieldPath === 'actualizado')) return new Response('{"error":{"status":"FAILED_PRECONDITION"}}', { status: 400 });
       N.pedidos.push(col + (filtros.some((x) => x.op === 'GREATER_THAN') ? ':inc' : ':todo'));
-      let l = [...(col === 'publicaciones' ? N.pubs : N.bajas)].map(([id, d]) => ({ id, d }));
+      const M = { publicaciones: N.pubs, bajas: N.bajas, tiendas: N.tiendas, fundadores: N.fundadores }[col];
+      let l = [...M].map(([id, d]) => ({ id, d }));
       for (const x of filtros) {
         const v = Object.values(x.value)[0], k = x.field.fieldPath;
         l = l.filter((e) => (x.op === 'EQUAL' ? e.d[k] === v : Number(e.d[k]) > Number(v)));
@@ -57,33 +58,37 @@ test('primera vez: una sola consulta con las disponibles, sin fotos (miniatura p
   N.pubs.set('pz', pub(99, { disponibilidad: 'pausada' }));
   const { status, d } = await pedir(N);
   assert.equal(status, 200); assert.equal(d.total, 30); assert.equal(d.completo, true);
-  assert.equal(d.subsolicitudes, 1); assert.equal(d.lecturas, 30);
+  assert.equal(d.subsolicitudes, 3); assert.equal(d.lecturas, 32);   // publicaciones + tiendas + fundadores (vacías: 1 lectura cada una)
   assert.ok(d.publicaciones.every((p) => p.fotos.length === 1 && p.fotos[0].startsWith('/api/pfoto?id=')));
   assert.ok(!JSON.stringify(d).includes('base64'), 'sin imágenes dentro del JSON');
   assert.equal(d.publicaciones[0].id, 'p29', 'más recientes primero');
 });
 
-test('dentro de 5 minutos responde de memoria (0 subsolicitudes); después, refresco incremental de 2 lecturas', async () => {
-  Cat._reiniciar(); const N = nube();
+test('dentro de 5 minutos responde de memoria (0 subsolicitudes); después, refresco incremental de 3 lecturas', async () => {
+  Cat._reiniciar(); const N = nube(); N.fundadores.set('v1', { n: 1 });
   for (let i = 0; i < 30; i++) N.pubs.set('p' + i, pub(i));
   await pedir(N); N.sub = 0;
   await pedir(N); assert.equal(N.sub, 0);
   let fin = avanzar(6 * 60000);
-  try { const r = await pedir(N); await pedir(N); assert.equal(N.sub, 2); assert.equal(r.d.total, 30); } finally { fin(); }
+  try { const r = await pedir(N); await pedir(N); assert.equal(N.sub, 3); assert.equal(r.d.total, 30); } finally { fin(); }
   // cambios: una editada, una nueva, una pausada (con baja) y otra borrada (con baja)
   N.pubs.set('p3', pub(3, { titulo: 'Editado', actualizado: 5000 }));
   N.pubs.set('nueva', pub(50, { creado: 6000, actualizado: 6000 }));
   N.pubs.set('p4', pub(4, { disponibilidad: 'pausada', actualizado: 7000 })); N.bajas.set('p4', { at: Date.now() + 13 * 60000, uid: 'v4' });
   N.pubs.delete('p5'); N.bajas.set('p5', { at: Date.now() + 13 * 60000, uid: 'v5' });
+  N.tiendas.set('mi-tienda', { uid: 'v1', nombre: 'Mi Tienda', logo: 'data:image/jpeg;base64,AAAA', portada: 'data:image/jpeg;base64,BBBB', actualizado: 6500 });
   N.sub = 0; fin = avanzar(12 * 60000);
   try {
     await pedir(N); const { d } = await pedir(N);
     assert.ok(N.sub <= 3, 'refresco incremental: ' + N.sub);
+    assert.equal(d.tiendas.length, 1); assert.equal(d.tiendas[0].logo, '/api/pfoto?t=mi-tienda&v=6500'); assert.ok(!('portada' in d.tiendas[0]));
+    assert.deepEqual(d.fundadores, [['v1', 1]]);
     const ids = d.publicaciones.map((p) => p.id);
     assert.ok(ids.includes('nueva') && !ids.includes('p4') && !ids.includes('p5'));
     assert.equal(d.publicaciones.find((p) => p.id === 'p3').titulo, 'Editado');
     assert.equal(d.total, 29);
   } finally { fin(); }
+  // los fundadores se vuelven a leer en la lectura completa (son pocos y no cambian)
 });
 
 test('sin índice de "actualizado" o sin bajas: vuelve a la lectura completa y nunca muestra lo pausado', async () => {

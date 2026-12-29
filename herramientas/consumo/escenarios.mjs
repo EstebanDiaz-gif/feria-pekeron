@@ -3,7 +3,7 @@
 // Uso: node herramientas/consumo/escenarios.mjs  → imprime tablas en Markdown y guarda resultados/escenarios.json
 import { readFileSync, writeFileSync } from 'node:fs';
 const R = (n) => JSON.parse(readFileSync(new URL('./resultados/' + n, import.meta.url)));
-const C = { antes: R('cliente-antes.json'), despues: R('cliente-despues.json') };
+const C = { antes: R('cliente-antes.json'), despues: R('cliente-despues.json'), catalogo: R('cliente-catalogo.json') };
 const paso = (v, persona, nombre) => C[v][persona].find((x) => x.paso.startsWith(nombre));
 
 // ---------- Supuestos de uso por día (editables) ----------
@@ -19,6 +19,10 @@ const USO = {
   horasActivas: 16, ubicaciones: 1,   // ubicaciones de Cloudflare que atienden (Tucumán → 1 o 2)
   fotosGestionPorComprador: 15,  // fotos de Gestión nuevas que ve un comprador por día
   productosPorTienda: 80,
+  // Fase 4.5 (copia compartida): sesiones por comprador, miniaturas distintas que ve un comprador por día y publicaciones
+  // por comercio (para la lectura completa de la copia). Con la regla de caché de Cloudflare, una miniatura se pide a la
+  // Function solo la primera vez en cada ubicación.
+  sesionesPorComprador: 2, fotosCatalogoPorComprador: 60, publicacionesPorComercioTotal: 20,
 };
 const ESC = [[5, 10], [30, 100], [100, 300], [300, 1000]];
 
@@ -48,9 +52,21 @@ const out = [];
 for (const [Cm, B] of ESC) {
   const G = Math.max(1, Math.round(Cm * USO.gestionFraccion));
   const fila = { comercios: Cm, compradores: B, tiendasGestion: G };
-  for (const v of ['antes', 'despues']) {
-    const c = cliente(v, B, Cm), g = gestion(v, G);
-    const reqCF = c.api + (v === 'despues' ? B * USO.fotosGestionPorComprador : 0) + B * USO.conSolicitud + Cm * 3;
+  for (const v of ['antes', 'despues', 'catalogo', 'catalogo+regla']) {
+    const base = v.startsWith('catalogo') ? 'catalogo' : v;
+    const c = cliente(base, B, Cm), g = gestion(base, G);
+    let reqCF = c.api + (v === 'despues' ? B * USO.fotosGestionPorComprador : 0) + B * USO.conSolicitud + Cm * 3;
+    if (base === 'catalogo') {
+      // El banco no usa la caché del navegador: en vez de sus llamadas a /api se cuentan por sesión (catálogo + Gestión)
+      // y las miniaturas distintas por día (supuesto). Lecturas del servidor: refrescos de 5 min (2) + lectura completa
+      // adaptativa (≤ 6.000/día) + 1 por miniatura nueva o cambiada por ubicación.
+      const N = Cm * USO.publicacionesPorComercioTotal;
+      const fotos = v === 'catalogo+regla' ? Math.min(B * USO.fotosCatalogoPorComprador, N * USO.ubicaciones) : B * USO.fotosCatalogoPorComprador;
+      reqCF = B * USO.sesionesPorComprador * 2 + fotos + (v === 'catalogo+regla' ? Math.min(B * USO.fotosGestionPorComprador, G * USO.productosPorTienda) : B * USO.fotosGestionPorComprador)
+        + B * USO.conSolicitud + Cm * 3;
+      c.lect += (USO.horasActivas * 12 * 2 + Math.min(6000, N * 96) + Cm * USO.publicacionesPorComercio) * USO.ubicaciones;
+      c.kbApi = B * USO.sesionesPorComprador * (N * 0.6 + G * USO.productosPorTienda * 0.3) + B * USO.fotosCatalogoPorComprador * 6;   // KB: copia ~0,6 KB por publicación, Gestión ~0,3 KB por producto, miniatura ~6 KB
+    }
     fila[v] = {
       marketplace_lecturas: Math.round(c.lect), marketplace_escrituras: Math.round(c.escr),
       gestion_lecturas: Math.round(g.lect), cloudflare_pedidos: Math.round(reqCF), subsolicitudes_max: g.subMax,
@@ -64,7 +80,8 @@ const LIM = { marketplace_lecturas: 50000, marketplace_escrituras: 20000, gestio
 const marca = (k, x) => (LIM[k] && x > LIM[k] ? ` ⚠` : '');
 console.log('| Escenario | | Lecturas marketplace/día | Escrituras marketplace/día | Lecturas Gestión (desde el marketplace)/día | Pedidos Cloudflare/día | Subsolicitudes máx. | Transferencia MB/día | Egress Firestore GB/mes |');
 console.log('|---|---|---|---|---|---|---|---|---|');
-for (const f of out) for (const v of ['antes', 'despues']) {
+const NOMBRE = { antes: 'Antes (4.3)', despues: 'Fase 4.4', catalogo: '4.5 copia compartida', 'catalogo+regla': '4.5 + regla de caché' };
+for (const f of out) for (const v of ['antes', 'despues', 'catalogo', 'catalogo+regla']) {
   const x = f[v];
-  console.log(`| ${f.comercios} comercios / ${f.compradores} compradores (${f.tiendasGestion} con Gestión) | ${v === 'antes' ? 'Antes' : 'Después'} | ${x.marketplace_lecturas.toLocaleString('es-AR')}${marca('marketplace_lecturas', x.marketplace_lecturas)} | ${x.marketplace_escrituras.toLocaleString('es-AR')}${marca('marketplace_escrituras', x.marketplace_escrituras)} | ${x.gestion_lecturas.toLocaleString('es-AR')}${marca('gestion_lecturas', x.gestion_lecturas)} | ${x.cloudflare_pedidos.toLocaleString('es-AR')}${marca('cloudflare_pedidos', x.cloudflare_pedidos)} | ${x.subsolicitudes_max}${marca('subsolicitudes_max', x.subsolicitudes_max)} | ${x.transferencia_mb_dia.toLocaleString('es-AR')} | ${x.egress_firestore_gb_mes}${marca('egress_firestore_gb_mes', x.egress_firestore_gb_mes)} |`);
+  console.log(`| ${f.comercios} comercios / ${f.compradores} compradores (${f.tiendasGestion} con Gestión) | ${NOMBRE[v]} | ${x.marketplace_lecturas.toLocaleString('es-AR')}${marca('marketplace_lecturas', x.marketplace_lecturas)} | ${x.marketplace_escrituras.toLocaleString('es-AR')}${marca('marketplace_escrituras', x.marketplace_escrituras)} | ${x.gestion_lecturas.toLocaleString('es-AR')}${marca('gestion_lecturas', x.gestion_lecturas)} | ${x.cloudflare_pedidos.toLocaleString('es-AR')}${marca('cloudflare_pedidos', x.cloudflare_pedidos)} | ${x.subsolicitudes_max}${marca('subsolicitudes_max', x.subsolicitudes_max)} | ${x.transferencia_mb_dia.toLocaleString('es-AR')} | ${x.egress_firestore_gb_mes}${marca('egress_firestore_gb_mes', x.egress_firestore_gb_mes)} |`);
 }

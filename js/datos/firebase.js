@@ -146,6 +146,8 @@ export const tiendaDeUsuario = seguro(async (uid) => {
 });
 export const listarTiendas = seguro(async ({ localidad, limite } = {}) => {
   const max = !localidad && Number.isInteger(limite) && limite > 0 ? Math.min(limite, 200) : 200;
+  const c = await catalogoCompartido();   // fase 4.5: de la copia compartida (sin portada; logo por enlace)
+  if (c && Array.isArray(c.tiendas)) { const l = c.tiendas.slice(0, max); return localidad ? l.filter((t) => t.localidad === localidad) : l; }
   // La lista más grande ya pedida sirve también para las más chicas (no se vuelve a leer).
   const grande = MEMO.get('tiendas|200');
   const s = await (grande && Date.now() - grande.t < TTL_PUBLICO ? grande.p
@@ -177,7 +179,12 @@ export const publicacion = seguro(async (id) => {
 // Varias publicaciones por id (favoritos, ofertas), en paralelo y con la misma memoria que publicacion(): una
 // consulta "documentId in" no sirve acá porque las reglas no la pueden autorizar (podría incluir pausadas ajenas).
 export const publicacionesPorId = seguro(async (ids) => {
-  const u = [...new Set(ids.filter((x) => x && !String(x).startsWith('g-')))], out = new Map();
+  let u = [...new Set(ids.filter((x) => x && !String(x).startsWith('g-')))];
+  const out = new Map();
+  // Fase 4.5: las disponibles salen de la copia compartida (0 lecturas); solo se leen las que no están ahí
+  // (pausadas, vendidas o borradas: la campanita necesita saber si se vendió).
+  const c = u.length ? await catalogoCompartido() : null;
+  if (c) { const m = new Map(c.publicaciones.map((p) => [p.id, p])); for (const id of u) if (m.has(id)) out.set(id, m.get(id)); u = u.filter((id) => !out.has(id)); }
   const r = await Promise.all(u.map((id) => publicacion(id).catch(() => null)));
   r.forEach((p, i) => { if (p) out.set(u[i], p); });
   return out;
@@ -338,14 +345,28 @@ export const consultasRecibidas = seguro(async () => {
   // Fase 4.4: las 200 más recientes (índice vendedor + at), compartidas 1 minuto entre el panel y la campanita.
   // Antes se leían TODAS las consultas de la historia del vendedor en cada refresco. Sin el índice, como antes.
   const uid = actual.uid;
-  const s = await memo('consultas|' + uid, 60000, async () => {
-    try { return await F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', uid), F.orderBy('at', 'desc'), F.limit(200))); }
-    catch (e) { if (!/precondition|index/i.test((e && (e.code || e.message)) || '')) throw e; return F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', uid))); }
+  // Fase 4.5: se guardan en el dispositivo (solo pub y fecha, por cuenta) y después se leen solo las NUEVAS (at > última),
+  // con el mismo índice. Cada 24 h se vuelve a leer todo (por si el vendedor borró consultas desde otro dispositivo).
+  const LS = 'feria.consultas.v1.' + uid;
+  const lista = await memo('consultas|' + uid, 60000, async () => {
+    const g = leerLS(LS), ahora = Date.now();
+    const usar = g && Array.isArray(g.l) && ahora - (g.todo || 0) < 86400000;
+    const desde = usar ? Math.max(0, ...g.l.map((x) => x[1])) : 0;
+    let s;
+    try {
+      const w = [F.where('vendedor', '==', uid)];
+      if (desde) w.push(F.where('at', '>', F.Timestamp.fromMillis(desde)));
+      s = await F.getDocs(F.query(F.collection(db, 'consultas'), ...w, F.orderBy('at', 'desc'), F.limit(200)));
+    } catch (e) { if (!/precondition|index/i.test((e && (e.code || e.message)) || '')) throw e; s = await F.getDocs(F.query(F.collection(db, 'consultas'), F.where('vendedor', '==', uid))); }
+    const nuevas = s.docs.map((d) => { const x = d.data(); return [String(x.pub || ''), x.at && x.at.toMillis ? x.at.toMillis() : 0, d.id]; });
+    const vistas = new Set(nuevas.map((x) => x[2]));
+    const l = [...nuevas, ...(usar ? g.l.filter((x) => !vistas.has(x[2])) : [])].sort((a, b) => b[1] - a[1]).slice(0, 200);
+    ponerLS(LS, { l, todo: usar ? g.todo : ahora });
+    return l;
   });
   const r = {};
-  for (const d of s.docs) {
-    const x = d.data(); const t = x.at && x.at.toMillis ? x.at.toMillis() : 0;
-    const a = r[x.pub] || (r[x.pub] = { total: 0, fechas: [] });
+  for (const [pub, t] of lista) {
+    const a = r[pub] || (r[pub] = { total: 0, fechas: [] });
     a.total++; a.fechas.push(t);
   }
   return r;
@@ -385,6 +406,8 @@ const ponerLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 export const fundadores = seguro(async () => {
   const g = leerLS(FUND_LS);
   if (g && Date.now() - g.t < FUND_TTL && Array.isArray(g.l)) return new Map(g.l);
+  const c = await catalogoCompartido();   // fase 4.5: vienen en la copia compartida
+  if (c && Array.isArray(c.fundadores)) { ponerLS(FUND_LS, { t: Date.now(), l: c.fundadores, c: g && g.c }); return new Map(c.fundadores); }
   const s = await F.getDocs(F.collection(db, 'fundadores'));
   const m = new Map(); for (const d of s.docs) m.set(d.id, d.data().n);
   ponerLS(FUND_LS, { t: Date.now(), l: [...m], c: g && g.c });

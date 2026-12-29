@@ -11,17 +11,19 @@ const no = (estado) => new Response('', { status: estado, headers: { 'cache-cont
 export async function onRequestGet({ request, env = {}, waitUntil }) {
   const ent = entorno(request.url, env);
   if (!ent) return no(404);
-  const u = new URL(request.url), id = u.searchParams.get('id') || '', v = u.searchParams.get('v') || '';
-  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id) || !/^[0-9]{0,15}$/.test(v)) return no(400);
+  // ?id=<publicación>: su miniatura (fotos[0]). ?t=<tienda>: el logo de la tienda (tiendas/{slug}.logo).
+  const u = new URL(request.url), id = u.searchParams.get('id') || '', t = u.searchParams.get('t') || '', v = u.searchParams.get('v') || '';
+  if (id ? !/^[a-zA-Z0-9_-]{1,100}$/.test(id) : !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(t)) return no(400);
+  if (!/^[0-9]{0,15}$/.test(v)) return no(400);
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const clave = new Request(`${u.origin}/api/pfoto?id=${id}&v=${v}`);
+  const clave = new Request(`${u.origin}/api/pfoto?${id ? 'id=' + id : 't=' + t}&v=${v}`);
   if (cache) { const r = await cache.match(clave); if (r) return r; }
   const base = `${env.FS_BASE || 'https://firestore.googleapis.com/v1'}/projects/${ent.feria.proyecto}/databases/(default)/documents`;
-  const r = await fetch(`${base}/publicaciones/${id}?mask.fieldPaths=fotos&key=${ent.feria.key}`);
+  const r = await fetch(id ? `${base}/publicaciones/${id}?mask.fieldPaths=fotos&key=${ent.feria.key}` : `${base}/tiendas/${t}?mask.fieldPaths=logo&key=${ent.feria.key}`);
   if (r.status === 404 || r.status === 403) return no(404);
   if (!r.ok) return no(503);
   const d = await r.json().catch(() => ({}));
-  const f = (((d.fields || {}).fotos || {}).arrayValue || {}).values || [];
+  const f = id ? ((((d.fields || {}).fotos || {}).arrayValue || {}).values || []) : [((d.fields || {}).logo || {})];
   const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec((f[0] && f[0].stringValue) || '');
   if (!m || !TIPOS[m[1]]) return no(404);
   const bin = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));

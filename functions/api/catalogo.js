@@ -17,6 +17,7 @@ const MINUTOS = 5, PRESUPUESTO = 12, LECTURAS_DIA_COMPLETAS = 6000;
 const CAMPOS = ['uid', 'titulo', 'descripcion', 'precio', 'categoria', 'subcategoria', 'estado', 'disponibilidad', 'destacada', 'provincia', 'localidad',
   'barrio', 'tienda', 'tiendaNombre', 'vendedorNombre', 'whatsapp', 'variantes', 'stock', 'ultimas', 'creado', 'actualizado', 'nfotos', 'palabras'];
 
+const CAMPOS_TIENDA = ['uid', 'nombre', 'descripcion', 'categoria', 'provincia', 'localidad', 'barrio', 'whatsapp', 'instagram', 'direccion', 'horario', 'creado', 'actualizado'];
 let C = null;            // { tipo, pubs: Map(id → {c, a, j}), maxAct, maxBaja, tCompleta, cuerpo, vence, intervalo }
 let refrescando = null;
 export function _reiniciar() { C = null; refrescando = null; }
@@ -46,6 +47,15 @@ function publica(id, f) {
   return o;
 }
 
+// Tienda pública para las listas: sin portada y con el logo por enlace (la página de la tienda lee el documento completo).
+function tiendaPublica(slug, f) {
+  const o = { slug };
+  for (const k of CAMPOS_TIENDA) { const x = valor(f[k]); if (x !== null && x !== undefined) o[k] = x; }
+  if (typeof o.descripcion === 'string' && o.descripcion.length > 300) o.descripcion = o.descripcion.slice(0, 300);
+  const logo = valor(f.logo);
+  if (typeof logo === 'string' && logo.startsWith('data:image/')) o.logo = `/api/pfoto?t=${enc(slug)}&v=${enc(o.actualizado || 0)}`;
+  return o;
+}
 async function consulta(ctx, sq) {
   if (ctx.sub >= PRESUPUESTO) throw new Error('presupuesto');
   ctx.sub++;
@@ -61,16 +71,19 @@ const mayor = (campo, n) => ({ fieldFilter: { field: { fieldPath: campo }, op: '
 
 async function refrescar(ctx, tipo) {
   const ahora = Date.now();
-  if (!C || C.tipo !== tipo) C = { tipo, pubs: null, maxAct: 0, maxBaja: ahora, tCompleta: 0, intervalo: 15 * 60000 };
+  if (!C || C.tipo !== tipo) C = { tipo, pubs: null, tiendas: new Map(), fund: [], maxAct: 0, maxActT: 0, maxBaja: ahora, tCompleta: 0, intervalo: 15 * 60000 };
+  const camposT = sel([...CAMPOS_TIENDA, 'logo']);
   const campos = sel([...CAMPOS, 'fotos']);
   let incremental = !!C.pubs && ahora - C.tCompleta < C.intervalo;
   if (incremental) {
     try {
-      const [cambios, bajas] = await Promise.all([
+      const [cambios, bajas, tiendas] = await Promise.all([
         consulta(ctx, { from: [{ collectionId: 'publicaciones' }], select: campos, where: { compositeFilter: { op: 'AND', filters: [igual('disponibilidad', 'disponible'), mayor('actualizado', C.maxAct)] } },
           orderBy: [{ field: { fieldPath: 'actualizado' } }], limit: 300 }),
         consulta(ctx, { from: [{ collectionId: 'bajas' }], where: mayor('at', C.maxBaja), orderBy: [{ field: { fieldPath: 'at' } }], limit: 300 }).catch(() => []),
+        consulta(ctx, { from: [{ collectionId: 'tiendas' }], select: camposT, where: mayor('actualizado', C.maxActT), orderBy: [{ field: { fieldPath: 'actualizado' } }], limit: 100 }),
       ]);
+      for (const t of tiendas) { const x = tiendaPublica(t.id, t.f); C.tiendas.set(t.id, JSON.stringify(x)); if (x.actualizado > C.maxActT) C.maxActT = x.actualizado; }
       for (const b of bajas) { C.pubs.delete(b.id); const at = valor(b.f.at); if (at > C.maxBaja) C.maxBaja = at; }
       for (const d of cambios) {
         const p = publica(d.id, d.f);
@@ -81,8 +94,15 @@ async function refrescar(ctx, tipo) {
     } catch (e) { if (e.message === 'presupuesto') throw e; incremental = false; }   // sin índice (actualizado) o error: lectura completa
   }
   if (!incremental) {
-    const l = await consulta(ctx, { from: [{ collectionId: 'publicaciones' }], select: campos, where: igual('disponibilidad', 'disponible'),
-      orderBy: [{ field: { fieldPath: 'creado' }, direction: 'DESCENDING' }], limit: MAX });
+    const [l, tiendas, fund] = await Promise.all([
+      consulta(ctx, { from: [{ collectionId: 'publicaciones' }], select: campos, where: igual('disponibilidad', 'disponible'),
+        orderBy: [{ field: { fieldPath: 'creado' }, direction: 'DESCENDING' }], limit: MAX }),
+      consulta(ctx, { from: [{ collectionId: 'tiendas' }], select: camposT, orderBy: [{ field: { fieldPath: 'actualizado' }, direction: 'DESCENDING' }], limit: 300 }),
+      consulta(ctx, { from: [{ collectionId: 'fundadores' }], select: sel(['n']), limit: 100 }).catch(() => []),
+    ]);
+    C.tiendas = new Map(); C.maxActT = 0;
+    for (const t of tiendas) { const x = tiendaPublica(t.id, t.f); C.tiendas.set(t.id, JSON.stringify(x)); if (x.actualizado > C.maxActT) C.maxActT = x.actualizado; }
+    C.fund = fund.map((d) => [d.id, valor(d.f.n)]);
     C.pubs = new Map();
     C.maxAct = 0;
     for (const d of l) { const p = publica(d.id, d.f); C.pubs.set(d.id, { c: p.creado || 0, j: JSON.stringify(p) }); if (p.actualizado > C.maxAct) C.maxAct = p.actualizado; }
@@ -90,7 +110,9 @@ async function refrescar(ctx, tipo) {
     C.intervalo = intervaloCompleto(l.length);
   }
   const lista = [...C.pubs.values()].sort((a, b) => b.c - a.c);
-  C.cuerpo = `{"v":1,"actualizado":${ahora},"completo":${lista.length < MAX},"total":${lista.length},"lecturas":${ctx.lecturas},"subsolicitudes":${ctx.sub},"publicaciones":[${lista.map((x) => x.j).join(',')}]}`;
+  const tiendasL = [...C.tiendas.values()].map((j) => JSON.parse(j)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 300);
+  C.cuerpo = `{"v":1,"actualizado":${ahora},"completo":${lista.length < MAX},"total":${lista.length},"lecturas":${ctx.lecturas},"subsolicitudes":${ctx.sub},`
+    + `"fundadores":${JSON.stringify(C.fund)},"tiendas":${JSON.stringify(tiendasL)},"publicaciones":[${lista.map((x) => x.j).join(',')}]}`;
   C.vence = ahora + MINUTOS * 60000;
   return C.cuerpo;
 }
