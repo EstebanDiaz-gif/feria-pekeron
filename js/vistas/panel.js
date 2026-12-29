@@ -5,6 +5,7 @@ import { toast, confirmar, hoja, cargandoBtn } from '../lib/dom.js';
 import { linkGestion } from '../config.js';
 import { chipEstado, foto, vacio, avatar } from './componentes.js';
 import { obtener } from '../lib/campana.js';
+import { compartir } from '../lib/compartir.js';
 
 let filtro = 'disponible';
 
@@ -97,10 +98,7 @@ export async function vista(root, r, ctx) {
   <div class="barra-accion"><a class="btn btn-pri btn-grande" href="#publicar">${ico('mas')} Publicar producto</a></div>`;
 
   pintarVinculo(root, ctx);
-  root.querySelector('[data-compartir-tienda]')?.addEventListener('click', async () => {
-    if (navigator.share) { try { await navigator.share({ title: t.nombre, text: `Mirá ${t.nombre} en Pekeron`, url: urlTienda }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(urlTienda); toast('Link de tu tienda copiado.'); } catch { toast('No se pudo copiar el link.', 'error'); }
-  });
+  root.querySelector('[data-compartir-tienda]')?.addEventListener('click', () => compartir({ titulo: 'Compartir tu tienda', texto: `Mirá ${t.nombre} en Pekeron`, url: urlTienda, archivo: 'qr-' + t.slug }));
   root.querySelector('a[href="#panel-consultas"]')?.addEventListener('click', (e) => { e.preventDefault(); root.querySelector('#panel-consultas').scrollIntoView({ behavior: 'smooth' }); });
 
   root.querySelectorAll('[data-f]').forEach((a) => a.addEventListener('click', () => { filtro = a.dataset.f; }));

@@ -1017,3 +1017,9 @@ ol.admin-lista { list-style: none; }
 .lista-legal { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .legal-otros { margin-top: 12px; font-size: 13px; }
 .cuenta-legal { margin-top: 8px; }
+.compartir { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.compartir-qr canvas { width: min(240px, 70vw); height: auto; border-radius: var(--r); border: 1px solid var(--linea); display: block; }
+.compartir-url { font-size: 13px; overflow-wrap: anywhere; text-align: center; }
+.compartir-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.compartir-btns .btn { justify-content: center; }
+.compartir-ayuda { font-size: 12px; text-align: center; }

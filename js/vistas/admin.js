@@ -7,6 +7,8 @@ import { toast, confirmar, cargandoBtn } from '../lib/dom.js';
 import { anuncios as anunciosBase } from '../config.js';
 import { vacio } from './componentes.js';
 import { invalidar } from '../lib/campana.js';
+import { compartir } from '../lib/compartir.js';
+import { urlPublica, DOMINIO_PRINCIPAL } from '../lib/entorno.js';
 
 const MOTIVO = { prohibido: 'Prohibido o ilegal', estafa: 'Posible estafa', falso: 'Falso o engañoso', ofensivo: 'Ofensivo', repetido: 'Repetida o spam', otro: 'Otro' };
 let pestana = 'resumen';
@@ -20,7 +22,7 @@ export async function vista(root, r, ctx) {
     root.innerHTML = vacio('Esta sección es solo para el equipo de Pekeron', 'Si sos administrador, pedí que agreguen tu cuenta desde la consola de Firebase (colección admins).', '<a class="btn btn-pri" href="#inicio">Volver al inicio</a>');
     return;
   }
-  const tabs = [['resumen', 'Resumen'], ['denuncias', 'Denuncias'], ['destacadas', 'Destacadas'], ['suspendidos', 'Suspendidos'], ['fundadores', 'Fundadores'], ['anuncios', 'Anuncios']];
+  const tabs = [['resumen', 'Resumen'], ['denuncias', 'Denuncias'], ['destacadas', 'Destacadas'], ['suspendidos', 'Suspendidos'], ['fundadores', 'Fundadores'], ['anuncios', 'Anuncios'], ['campana', 'Campaña']];
   root.innerHTML = `<div class="barra-vista"><h1>${ico('escudo')} Administración</h1></div>
     <div class="admin">
       <div class="chips admin-tabs" role="tablist">${tabs.map(([id, t]) => `<button class="chip ${id === pestana ? 'on' : ''}" role="tab" aria-selected="${id === pestana}" data-tab="${id}">${t}</button>`).join('')}</div>
@@ -112,6 +114,18 @@ const SECCION = {
     const l = await ctx.d.fundadoresAdmin();
     el.innerHTML = `<p class="txt-sec admin-ayuda"><b>${l.length} de 100</b> lugares de Vendedor Fundador ocupados. El número lo asigna el servidor en orden y no se puede cambiar ni repetir.</p>
       ${l.length ? `<ol class="admin-lista">${l.map((x) => `<li><b>#${esc(x.n)}</b> <span class="txt-sec">cuenta ${esc(String(x.uid).slice(0, 8))}…${x.at ? ' · ' + esc(hace(x.at)) : ''}</span>${x.pub ? ` · <a href="#producto-${esc(x.pub)}">ver publicación</a>` : ''}</li>`).join('')}</ol>` : ''}`;
+  },
+
+  // Links y QR de la campaña de lanzamiento (siempre con el dominio principal: js/lib/entorno.js).
+  async campana(el) {
+    const L = [['Registro de compradores', 'registro-particular', 'Crear cuenta para comprar y pedir'], ['Registro de vendedores y comercios', 'registro-comercio', 'Crear cuenta para vender gratis'],
+      ['Pedí lo que necesitás', 'solicitar', 'El comprador publica lo que busca y le ofertan'], ['Publicar un producto', 'publicar', 'Directo al formulario de venta'],
+      ['Instalar la app', '?v', 'Pantalla de descarga e instalación'], ['Inicio', 'inicio', 'Publicá gratis. Vendé sin comisiones. Comprá cerca.']];
+    const url = (h) => (h.startsWith('?') ? `https://${DOMINIO_PRINCIPAL}/${h}` : urlPublica(h));
+    el.innerHTML = `<p class="txt-sec admin-ayuda">Links directos para la campaña <b>«Publicá gratis. Vendé sin comisiones. Comprá cerca.»</b> Tocá uno para ver su QR, descargarlo o compartirlo.</p>
+      <ul class="admin-lista">${L.map(([t, h, s2]) => `<li><div><b>${esc(t)}</b> <span class="txt-sec">· ${esc(s2)}</span></div><div class="txt-sec">${esc(url(h))}</div>
+        <div class="fila-btns"><button class="btn btn-sec btn-chico" data-qr="${esc(h)}" data-t="${esc(t)}">QR y compartir</button></div></li>`).join('')}</ul>`;
+    el.querySelectorAll('[data-qr]').forEach((b) => { b.onclick = () => compartir({ titulo: b.dataset.t, texto: 'Pekeron: publicá gratis, vendé sin comisiones, comprá cerca.', url: url(b.dataset.qr), archivo: 'qr-' + b.dataset.qr.replace(/[^a-z-]/g, '') }); });
   },
 
   async anuncios(el, ctx) {

@@ -4,6 +4,7 @@ import { protegerWhatsApp } from '../lib/acceso.js';
 import { insignia } from '../lib/fundadores.js';
 import { ico } from '../lib/iconos.js';
 import { toast } from '../lib/dom.js';
+import { compartir } from '../lib/compartir.js';
 import { avatar, grilla, vacio, atras } from './componentes.js';
 
 export async function vista(root, r, ctx) {
@@ -58,9 +59,5 @@ export async function vista(root, r, ctx) {
     } catch (e) { bMas.disabled = false; toast(e.message, 'error'); }
   };
   root.querySelector('[data-atras]').onclick = () => atras(ctx, 'tiendas');
-  root.querySelector('[data-link]').onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ title: t.nombre, text: `${t.nombre} en Pekeron`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(url); toast('Link de la tienda copiado.'); }
-    catch { toast('No se pudo copiar en este navegador.', 'error'); }
-  };
+  root.querySelector('[data-link]').onclick = () => compartir({ titulo: 'Compartir tienda', texto: `${t.nombre} en Pekeron`, url, archivo: 'qr-' + t.slug });
 }

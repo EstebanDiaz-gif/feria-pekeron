@@ -4,6 +4,7 @@ import { protegerWhatsApp } from '../lib/acceso.js';
 import { insignia } from '../lib/fundadores.js';
 import { ico } from '../lib/iconos.js';
 import { toast, hoja, cargandoBtn } from '../lib/dom.js';
+import { compartir } from '../lib/compartir.js';
 import { categoria, ESTADOS } from '../datos/catalogo.js';
 import { avatar, grilla, metaPub, vacio, atras } from './componentes.js';
 
@@ -146,11 +147,7 @@ export async function vista(root, r, ctx) {
   // Consulta: queda registrada para el aviso "¿Ya lo vendiste?" del vendedor y en "Consultados" del comprador.
   const btnWa = root.querySelector('.btn-wa');
   if (btnWa && !mia) btnWa.addEventListener('click', () => { ctx.d.registrarConsulta(p).catch(() => {}); });
-  root.querySelector('[data-compartir]').onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ title: p.titulo, text: `${p.titulo} · ${fmtPrecio(p.precio)} en Pekeron`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(url); toast('Link copiado. Pegalo donde quieras compartirlo.'); }
-    catch { toast('No se pudo copiar el link en este navegador.', 'error'); }
-  };
+  root.querySelector('[data-compartir]').onclick = () => compartir({ titulo: 'Compartir publicación', texto: `${p.titulo} · ${fmtPrecio(p.precio)} en Pekeron`, url, archivo: 'qr-producto' });
   // ---- Fase 4.5: denuncias y moderación ----
   const bDen = root.querySelector('[data-denunciar]');
   if (bDen) bDen.onclick = () => abrirDenuncia(p, ctx);

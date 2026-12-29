@@ -1,6 +1,14 @@
 // Compartido entre la app y la función de Cloudflare.
 // No admitir subdominios, previews de ramas, HTTP ni puertos alternativos.
-export const dominiosReales = Object.freeze(['feria.pekeronapp.com', 'feria-pekeron.pages.dev']);
+// ---- DOMINIO DEL MARKETPLACE: el único lugar del código donde se cambia (ver herramientas/cambiar-dominio.mjs) ----
+// DOMINIO_PRINCIPAL es la dirección "oficial" (QR, links de campaña, metadatos). Los dominios anteriores siguen en
+// DOMINIOS_ANTERIORES para que los links viejos sigan funcionando. feria-pekeron.pages.dev es la dirección propia de
+// Cloudflare Pages: no se quita nunca (la usa Pekeron Gestión para conectarse).
+export const DOMINIO_PRINCIPAL = 'feria.pekeronapp.com';
+export const DOMINIOS_ANTERIORES = Object.freeze([]);
+export const dominiosReales = Object.freeze([...new Set([DOMINIO_PRINCIPAL, ...DOMINIOS_ANTERIORES, 'feria.pekeronapp.com', 'feria-pekeron.pages.dev'])]);
+// Link público a una sección de la app (para QR y campañas): https://<dominio>/#<seccion>
+export const urlPublica = (hash = 'inicio') => `https://${DOMINIO_PRINCIPAL}/#${String(hash).replace(/^#/, '')}`;
 
 export function esOrigenReal(url) {
   try {

@@ -67,6 +67,15 @@ async def recorrido(b, ancho, alto, movil):
     await clic(pg, "[data-g]"); await pg.wait_for_timeout(600)
     chk('Feria de verano' in (await pg.evaluate("localStorage.getItem('feria.demo.anuncios')") or ''), f'[{tam}] anuncios guardados', await pg.locator("#toast").inner_text())
     await ir(pg, "notificaciones", 1500); await clic(pg, "[data-tab=destacadas]"); await pg.wait_for_timeout(700); chk('Feria de verano' in await pg.locator("#app").inner_text(), f'[{tam}] el anuncio del panel aparece en Actividad')
+    # Campaña: links y QR con el dominio principal
+    await ir(pg, "admin"); await clic(pg, "[data-tab=campana]"); await pg.wait_for_timeout(600)
+    chk('feria.pekeronapp.com/#registro-comercio' in await pg.locator("#app").inner_text(), f'[{tam}] campaña: link de registro de vendedores')
+    await clic(pg, "[data-qr=registro-comercio]"); await pg.wait_for_timeout(500)
+    chk(await pg.locator(".hoja .compartir-qr canvas").count() == 1, f'[{tam}] campaña: QR dibujado')
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+    await ir(pg, "producto-" + zap, 1000); await clic(pg, "[data-compartir]"); await pg.wait_for_timeout(500)
+    chk(await pg.locator(".hoja .compartir-qr canvas").count() == 1 and await pg.locator(".hoja [data-c=copiar]").count() == 1, f'[{tam}] compartir producto con QR y copiar link')
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
     # Textos legales
     for pag, t in [('terminos', 'no procesa pagos'), ('privacidad', '25.326'), ('normas', 'prohibido'), ('seguro', 'No mandes señas')]:
         await ir(pg, "legal-" + pag, 600); chk(t.lower() in (await pg.locator("#app").inner_text()).lower(), f'[{tam}] legal: {pag}')
