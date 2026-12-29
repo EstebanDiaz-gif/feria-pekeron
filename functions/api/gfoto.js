@@ -38,12 +38,21 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
     if (p.get('logo')) {
       const d = await leer('info'); foto = str(d && d.fields && d.fields.logo);
     } else if (p.get('L')) {
+      // Fase 4.5: antes se leía bloque por bloque hasta encontrar la foto (hasta 64 subsolicitudes). Ahora la cabecera y
+      // TODOS los bloques de fotos se piden en una sola tanda (batchGet: 2 subsolicitudes en total) y las fotos de la lista
+      // quedan en la caché de esta ubicación (hasta MAX_LISTA): la próxima foto de esa lista no lee Firestore.
       const k = p.get('k') || '', L = await leer('lista'), ni = Math.min(Number((L && L.fields && L.fields.ni && L.fields.ni.integerValue) || 0), 64);
-      for (let i = 0; i < ni && !foto; i++) {
-        const d = await leer('lista_i' + i);
-        for (const x of (d && d.fields && d.fields.f && d.fields.f.arrayValue.values) || []) {
-          const f = x.mapValue.fields, id = String(valorSimple(f.i)), img = str(f.f);
-          if (id === k) foto = img; else if (otras.length < MAX_POR_BLOQUE) otras.push([enc({ s: sid, L: 1, h, k: id }), img]);
+      if (ni > 0) {
+        const raiz = `projects/${ent.gestion.proyecto}/databases/(default)/documents/stores/${sid}/public/`;
+        const r = await fetch((env.FS_BASE || 'https://firestore.googleapis.com/v1') + `/projects/${ent.gestion.proyecto}/databases/(default)/documents:batchGet?key=${ent.gestion.key}`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ documents: Array.from({ length: ni }, (_, i) => raiz + 'lista_i' + i) }) });
+        const docs = r.ok ? await r.json() : [];
+        for (const x0 of docs || []) {
+          const d = x0 && x0.found;
+          for (const x of (d && d.fields && d.fields.f && d.fields.f.arrayValue.values) || []) {
+            const f = x.mapValue.fields, id = String(valorSimple(f.i)), img = str(f.f);
+            if (id === k) foto = img; else if (otras.length < MAX_LISTA) otras.push([enc({ s: sid, L: 1, h, k: id }), img]);
+          }
         }
       }
     } else {
@@ -64,4 +73,5 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
   }
   return r;
 }
+const MAX_LISTA = 200;
 function valorSimple(v) { return v ? (v.stringValue ?? v.integerValue ?? v.doubleValue ?? '') : ''; }
